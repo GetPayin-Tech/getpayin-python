@@ -8,7 +8,7 @@ import urllib.parse
 from collections.abc import Mapping
 from typing import Any
 
-from helpers import GOLDEN_V2, HASH_TOKEN
+from helpers import GOLDEN_V2, HASH_TOKEN, FakeMultiDict, FakeQueryDict, FakeQueryParams
 
 from getpayin import GetpayinClient
 from getpayin.errors import GetpayinSignatureError, GetpayinValidationError
@@ -147,6 +147,47 @@ class InputFormTest(unittest.TestCase):
     def test_an_input_of_another_type_is_refused(self) -> None:
         with self.assertRaises(GetpayinSignatureError):
             LINKS.verify(12345, context="redirect")  # type: ignore[arg-type]
+
+
+class FrameworkShapeTest(unittest.TestCase):
+    CASE = link_for("redirect, paid, with an auth code")
+    SHAPES = (FakeQueryDict, FakeMultiDict, FakeQueryParams)
+
+    def test_each_shape_verifies_the_values_its_string_form_does(self) -> None:
+        url = self.CASE["url"]
+        pairs = urllib.parse.parse_qsl(query_of(url), keep_blank_values=True)
+        from_string = LINKS.verify(url, context=self.CASE["context"])
+
+        for shape in self.SHAPES:
+            with self.subTest(shape.__name__):
+                link = LINKS.verify(shape(pairs), context=self.CASE["context"])
+
+                self.assertEqual(link, from_string)
+
+    def test_each_shape_refuses_a_repeat_the_way_the_string_form_does(self) -> None:
+        url = self.CASE["url"]
+        pairs = urllib.parse.parse_qsl(query_of(url), keep_blank_values=True)
+
+        for name, value in (("state", "other"), ("invoice_id", "1"), ("message", "x")):
+            repeated = pairs + [(name, value)]
+            string_form = query_of(url) + "&" + name + "=" + value
+
+            self.assertFalse(valid(string_form))
+
+            for shape in self.SHAPES:
+                with self.subTest(shape=shape.__name__, name=name):
+                    self.assertFalse(valid(shape(repeated)))
+
+    def test_each_shape_ignores_a_repeat_of_a_parameter_the_verifier_does_not_read(self) -> None:
+        url = self.CASE["url"]
+        pairs = urllib.parse.parse_qsl(query_of(url), keep_blank_values=True)
+        repeated = pairs + [("note", "a"), ("note", "b")]
+
+        self.assertTrue(valid(query_of(url) + "&note=a&note=b"))
+
+        for shape in self.SHAPES:
+            with self.subTest(shape.__name__):
+                self.assertTrue(valid(shape(repeated)))
 
 
 class QueryParsingTest(unittest.TestCase):

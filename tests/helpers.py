@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from getpayin import GetpayinClient
 from getpayin.config import HttpResponse
@@ -86,3 +87,54 @@ def make_client(transport: FakeTransport, max_retries: int = 2, **kwargs: Any) -
     client._config.rng = lambda: 0.0
 
     return client
+
+
+class _MultiValueFake(Mapping):
+    """A mapping that keeps repeated names and shows one value for each name.
+
+    The one value is the last, as a Django ``QueryDict`` and a Werkzeug
+    ``MultiDict`` do, so a reader that only looks at ``items()`` misses a repeat.
+    """
+
+    def __init__(self, pairs: list[tuple[str, str]]) -> None:
+        self._pairs = list(pairs)
+
+    def _grouped(self) -> dict[str, list[str]]:
+        grouped: dict[str, list[str]] = {}
+        for name, value in self._pairs:
+            grouped.setdefault(name, []).append(value)
+
+        return grouped
+
+    def __getitem__(self, key: str) -> str:
+        return self._grouped()[key][-1]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._grouped())
+
+    def __len__(self) -> int:
+        return len(self._grouped())
+
+    def items(self) -> Any:
+        return [(name, values[-1]) for name, values in self._grouped().items()]
+
+
+class FakeQueryDict(_MultiValueFake):
+    """The reading surface of a Django ``QueryDict``: ``lists()``."""
+
+    def lists(self) -> list[tuple[str, list[str]]]:
+        return list(self._grouped().items())
+
+
+class FakeMultiDict(_MultiValueFake):
+    """The reading surface of a Werkzeug or Flask ``MultiDict``: ``lists()``."""
+
+    def lists(self) -> Any:
+        return iter(self._grouped().items())
+
+
+class FakeQueryParams(_MultiValueFake):
+    """The reading surface of a Starlette ``QueryParams``: ``multi_items()``."""
+
+    def multi_items(self) -> list[tuple[str, str]]:
+        return list(self._pairs)
