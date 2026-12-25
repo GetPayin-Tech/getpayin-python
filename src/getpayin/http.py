@@ -64,6 +64,7 @@ def execute(
     query: Optional[Mapping[str, str]] = None,
     idempotency_key: Optional[str] = None,
     replay_safe: Optional[bool] = None,
+    envelope: bool = False,
 ) -> Any:
     """Run a request and return the ``data`` payload of the success envelope.
 
@@ -72,6 +73,12 @@ def execute(
     an HTTP response. A blank ``idempotency_key`` is no key: it is not sent and
     does not make the request retryable. A key the server would refuse is
     refused here with :class:`GetpayinValidationError`, before anything is sent.
+
+    ``body`` is the JSON body of a POST or PATCH. ``query`` holds the parameters
+    of a GET or DELETE, which have no body, so those methods carry the token and
+    signature there, percent-encoded. ``envelope=True`` returns the whole success
+    envelope instead of its ``data``, for answers that carry more beside it (a
+    list's ``meta``).
     """
     _assert_idempotency_key(idempotency_key)
 
@@ -89,6 +96,7 @@ def execute(
                 body=body,
                 query=query,
                 idempotency_key=idempotency_key if keyed else None,
+                envelope=envelope,
             )
         except (GetpayinApiError, GetpayinConnectionError) as error:
             if attempt >= max_attempts or not _is_transient(error):
@@ -148,13 +156,14 @@ def _attempt_request(
     body: Mapping[str, Any] | None,
     query: Mapping[str, str] | None,
     idempotency_key: str | None,
+    envelope: bool = False,
 ) -> Any:
     url = _build_url(config.base_url, path, query)
 
     headers: Dict[str, str] = {"Accept": "application/json", "User-Agent": USER_AGENT}
     encoded_body: Optional[bytes] = None
 
-    if method != "GET":
+    if method in ("POST", "PATCH"):
         headers["Content-Type"] = "application/json"
         encoded_body = json.dumps(body or {}).encode("utf-8")
 
@@ -166,10 +175,10 @@ def _attempt_request(
     except Exception as error:  # noqa: BLE001 - any transport failure is a connection error
         raise GetpayinConnectionError(f"Request to {path} failed.", cause=error) from error
 
-    return _handle_response(response, path)
+    return _handle_response(response, path, envelope)
 
 
-def _handle_response(response: HttpResponse, path: str) -> Any:
+def _handle_response(response: HttpResponse, path: str, envelope: bool = False) -> Any:
     parsed = _safe_json_parse(response.text)
     ok = 200 <= response.status < 300
 
@@ -180,6 +189,9 @@ def _handle_response(response: HttpResponse, path: str) -> Any:
             response.text,
             _parse_retry_after(response.get_header("Retry-After")),
         )
+
+    if envelope:
+        return parsed
 
     if isinstance(parsed, dict) and "data" in parsed:
         return parsed["data"]

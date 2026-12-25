@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 from .config import Transport, resolve_config
-from .resources import Cards, Invoices, Payments, Recurring, Vcc
+from .resources import Cards, Customers, Invoices, Payments, Products, Recurring, Vcc
 from .return_links import ReturnLinks
 from .webhooks import Webhooks
 
@@ -23,6 +23,7 @@ class GetpayinClient:
     * ``vcc`` — server-to-server raw-card charges.
     * ``cards`` — open a hosted tokenization, charge, and revoke stored cards.
     * ``recurring`` — create and manage recurring mandates.
+    * ``products`` and ``customers``: saved records, with their statistics.
     * ``webhooks`` — verify inbound webhook signatures.
     * ``return_links``: verify the browser redirect and the mobile app return link.
 
@@ -73,6 +74,8 @@ class GetpayinClient:
         self.vcc = Vcc(config)
         self.cards = Cards(config)
         self.recurring = Recurring(config)
+        self.products = Products(config)
+        self.customers = Customers(config)
         self.webhooks = Webhooks(config)
         self.return_links = ReturnLinks(config)
 
