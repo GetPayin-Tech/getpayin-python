@@ -1,4 +1,4 @@
-"""A 2xx answer that is not a JSON object is a typed unknown outcome, never retried."""
+"""A 2xx answer without a JSON ``data`` object is a typed unknown outcome, never retried."""
 
 from __future__ import annotations
 

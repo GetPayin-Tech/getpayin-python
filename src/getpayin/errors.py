@@ -189,11 +189,14 @@ class GetpayinChargeAlreadySubmittedError(GetpayinOutcomeUnknownError):
 class GetpayinChargeUnconfirmedError(GetpayinOutcomeUnknownError):
     """Raised when a charge may have gone through but its outcome is unknown.
 
-    Two cases. ``vcc.charge`` is answered with 422 and ``unconfirmed: true``
+    Three cases. ``vcc.charge`` is answered with 422 and ``unconfirmed: true``
     (the server also gives it the code ``charge_unconfirmed``). Or
     ``cards.charge``, ``cards.complete_authentication`` or ``vcc.charge`` is
     answered with a 2xx status and a body that is not a JSON object holding a
-    ``data`` object; ``status`` is then the real 2xx status.
+    ``data`` object; ``status`` is then the real 2xx status. Or ``cards.charge``
+    is answered with a 2xx status and a ``data`` object but without ``success``
+    true (a 202 that does not ask for authentication is one); ``status`` is the
+    real status.
 
     The bank never answered, or an earlier attempt for the same card and amount
     is still unanswered, so the card may already have been charged. It is not a

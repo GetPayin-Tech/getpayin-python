@@ -152,7 +152,8 @@ class Cards(Resource):
         charge can raise :class:`~getpayin.GetpayinChargeAlreadySubmittedError`:
         the first attempt was recorded and its outcome is unknown, so check your
         records or the webhook before you charge again. A 2xx answer whose body is
-        not a JSON object raises :class:`~getpayin.GetpayinChargeUnconfirmedError`
+        not a JSON object holding a ``data`` object, or that holds one without
+        ``success`` true, raises :class:`~getpayin.GetpayinChargeUnconfirmedError`
         with the real status: the charge may have gone through, so check before
         you charge again. The SDK never retries a charge without an
         ``idempotency_key``, and never retries either of those answers.
@@ -246,9 +247,9 @@ class Cards(Resource):
         ``invoice_id`` and ``authentication_transaction_id`` from the
         :class:`~getpayin.ChargeTokenAuthenticationRequired` answer once the payer
         is back. A failed authentication raises :class:`~getpayin.GetpayinApiError`
-        with status 422. A 2xx answer whose body is not a JSON object raises
-        :class:`~getpayin.GetpayinChargeUnconfirmedError`: the charge may have
-        gone through. The call carries no idempotency key and the SDK does not
+        with status 422. A 2xx answer whose body is not a JSON object holding a
+        ``data`` object raises :class:`~getpayin.GetpayinChargeUnconfirmedError`:
+        the charge may have gone through. The call carries no idempotency key and the SDK does not
         retry it.
         """
         data = self._post(
