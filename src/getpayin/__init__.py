@@ -21,16 +21,15 @@ from .errors import (
 )
 from .return_links import VerifiedReturnLink
 from .types import (
-    CardInfo,
     ChargeTokenResult,
     CreateInvoiceResult,
     CreateRecurringResult,
+    CreateTokenizationResult,
     MandateActionResult,
     MandateStatusResult,
     PaymentResult,
     RefundResult,
     RevokeTokenResult,
-    TokenizeCardResult,
     VccChargeResult,
     WebhookEvent,
     WebhookEventType,
@@ -54,8 +53,7 @@ __all__ = [
     "PaymentResult",
     "RefundResult",
     "VccChargeResult",
-    "CardInfo",
-    "TokenizeCardResult",
+    "CreateTokenizationResult",
     "ChargeTokenResult",
     "RevokeTokenResult",
     "CreateRecurringResult",

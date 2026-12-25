@@ -1,11 +1,11 @@
-"""Card tokenization and stored-card charges."""
+"""Hosted card tokenization and stored-card charges."""
 
 from __future__ import annotations
 
 from typing import Optional, Union
 
-from .._field_orders import CARD_CHARGE, CARD_REVOKE, CARD_TOKENIZE
-from ..types import CardInfo, ChargeTokenResult, RevokeTokenResult, TokenizeCardResult
+from .._field_orders import CARD_CHARGE, CARD_REVOKE, TOKENIZATION_CREATE
+from ..types import ChargeTokenResult, CreateTokenizationResult, RevokeTokenResult
 from ._base import Resource
 
 __all__ = ["Cards"]
@@ -14,60 +14,59 @@ Numeric = Union[int, float, str]
 
 
 class Cards(Resource):
-    def tokenize(
+    def create_tokenization(
         self,
         *,
         first_name: str,
         last_name: str,
-        card_number: str,
-        card_expiry_month: Numeric,
-        card_expiry_year: Numeric,
-        country: str,
-        address: str,
-        city: str,
         email: Optional[str] = None,
         customer_reference: Optional[str] = None,
         external_reference: Optional[str] = None,
-        card_cvv: Optional[str] = None,
-        us_state: Optional[str] = None,
-        canada_state: Optional[str] = None,
-        postal_code: Optional[str] = None,
-        idempotency_key: Optional[str] = None,
-    ) -> TokenizeCardResult:
-        """Vault a card and return a reusable token (``POST /api/v2/integration/tokens/card``)."""
+        order_title: Optional[str] = None,
+        currency: Optional[str] = None,
+        redirection_url: Optional[str] = None,
+        webhook_url: Optional[str] = None,
+    ) -> CreateTokenizationResult:
+        """Open a hosted card tokenization (``POST /api/v2/integration/tokens/init``).
+
+        No card data is sent to this call: the payer enters the card on
+        GetPayIn's checkout, which keeps your server out of card-data scope. The
+        card is authorized for one unit of currency to prove it is live and
+        released at once. You receive the reusable card token on the signed
+        ``card_token.created`` webhook (or ``card_token.failed`` when it could
+        not be stored), and charge it later with :meth:`charge`. Send the payer
+        to ``tokenization_url``.
+
+        The currency is sent upper-cased, as GetPayIn reads it. Pass
+        ``external_reference`` to make a retry of your own safe: the same
+        reference returns the run already opened, or the card it produced. The
+        call carries no ``Idempotency-Key``, so the SDK does not retry it on its
+        own. Refused with 403 when card saving is not enabled for the account.
+        """
         data = self._post(
-            CARD_TOKENIZE,
+            TOKENIZATION_CREATE,
             {
                 "first_name": first_name,
                 "last_name": last_name,
                 "email": email,
                 "customer_reference": customer_reference,
                 "external_reference": external_reference,
-                "card_number": card_number,
-                "card_expiry_month": card_expiry_month,
-                "card_expiry_year": card_expiry_year,
-                "card_cvv": card_cvv,
-                "country": country,
-                "address": address,
-                "city": city,
-                "us_state": us_state,
-                "canada_state": canada_state,
-                "postal_code": postal_code,
+                "order_title": order_title,
+                "currency": currency,
+                "redirection_url": redirection_url,
+                "webhook_url": webhook_url,
             },
-            idempotency_key=idempotency_key,
         )
 
-        card = data.get("card") or {}
-
-        return TokenizeCardResult(
-            token=data["token"],
-            card=CardInfo(
-                brand=card.get("brand"),
-                last4=card.get("last4"),
-                exp_month=card.get("exp_month"),
-                exp_year=card.get("exp_year"),
-            ),
+        return CreateTokenizationResult(
+            tokenization_id=data["tokenization_id"],
+            tokenization_url=data["tokenization_url"],
+            verification_amount=data["verification_amount"],
+            verification_currency=data["verification_currency"],
+            external_reference=data.get("external_reference"),
             status=data["status"],
+            card_token=data.get("card_token"),
+            expires_at=str(data["expires_at"]),
         )
 
     def charge(

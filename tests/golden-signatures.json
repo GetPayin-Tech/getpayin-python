@@ -39,6 +39,29 @@
             "expected": "HpF+SI9LirGLrMLvVeFVbgxg4P+reftqQoBd3PEGc9M="
         },
         {
+            "name": "invoices.create with tokenize (unsigned passthrough)",
+            "endpoint": "INVOICE_CREATE",
+            "input": {
+                "firstName": "Jane",
+                "lastName": "Roe",
+                "email": "jane@example.com",
+                "orderTitle": "Basic",
+                "orderAmount": "100.00",
+                "currency": "EGP",
+                "tokenize": true
+            },
+            "values": [
+                "Jane",
+                "Roe",
+                "jane@example.com",
+                "Basic",
+                "100.00",
+                "EGP"
+            ],
+            "hashToken": "test_hash_token_abc123",
+            "expected": "TSN92zc8DASlsgxV8jRgAIkDjeePVScATZ9y5ylfWUk="
+        },
+        {
             "name": "invoices.create minimal (optionals skipped)",
             "endpoint": "INVOICE_CREATE",
             "input": {
@@ -199,44 +222,6 @@
             ],
             "hashToken": "test_hash_token_abc123",
             "expected": "x5FKiRcBRTKvrZ+0TQqcI60Z1pihYXvQi3RuFVfXkq0="
-        },
-        {
-            "name": "cards.tokenize CA (state block)",
-            "endpoint": "CARD_TOKENIZE",
-            "input": {
-                "firstName": "Marie",
-                "lastName": "Tremblay",
-                "email": "marie@example.com",
-                "customerReference": "cust-9",
-                "externalReference": "ext-9",
-                "cardNumber": "4111111111111111",
-                "cardExpiryMonth": "06",
-                "cardExpiryYear": "2032",
-                "cardCvv": "999",
-                "country": "CA",
-                "address": "10 King St",
-                "city": "Toronto",
-                "canadaState": "ON",
-                "postalCode": "M5H 2N2"
-            },
-            "values": [
-                "Marie",
-                "Tremblay",
-                "marie@example.com",
-                "cust-9",
-                "ext-9",
-                "4111111111111111",
-                "06",
-                "2032",
-                "999",
-                "CA",
-                "10 King St",
-                "Toronto",
-                "ON",
-                "M5H 2N2"
-            ],
-            "hashToken": "test_hash_token_abc123",
-            "expected": "ALUp1bLepa4ASRxdXvkSt6oATQ9bKsMD3sOTw9uNEpI="
         },
         {
             "name": "cards.charge US",

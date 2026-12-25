@@ -16,8 +16,7 @@ __all__ = [
     "PaymentResult",
     "RefundResult",
     "VccChargeResult",
-    "CardInfo",
-    "TokenizeCardResult",
+    "CreateTokenizationResult",
     "ChargeTokenResult",
     "RevokeTokenResult",
     "CreateRecurringResult",
@@ -87,18 +86,22 @@ class VccChargeResult:
 
 
 @dataclass(frozen=True)
-class CardInfo:
-    brand: Optional[str] = None
-    last4: Optional[str] = None
-    exp_month: Optional[int] = None
-    exp_year: Optional[int] = None
+class CreateTokenizationResult:
+    """A hosted tokenization the payer completes on GetPayIn's checkout.
 
+    Send the payer to ``tokenization_url``. The card token arrives on the signed
+    ``card_token.created`` webhook (``card_token.failed`` when the card could not
+    be stored), not in this answer.
+    """
 
-@dataclass(frozen=True)
-class TokenizeCardResult:
-    token: str
-    card: CardInfo
+    tokenization_id: str
+    tokenization_url: str
+    verification_amount: float
+    verification_currency: str
     status: str
+    expires_at: str
+    external_reference: str | None = None
+    card_token: str | None = None
 
 
 @dataclass(frozen=True)

@@ -41,7 +41,7 @@ __all__ = [
     "PAYMENT_REVERSE_AUTHORIZATION",
     "PAYMENT_CHECK_STATUS",
     "VCC_CHARGE",
-    "CARD_TOKENIZE",
+    "TOKENIZATION_CREATE",
     "CARD_CHARGE",
     "CARD_REVOKE",
     "RECURRING_CREATE",
@@ -154,24 +154,24 @@ VCC_CHARGE = EndpointSpec(
     ),
 )
 
-CARD_TOKENIZE = EndpointSpec(
-    path="/api/v2/integration/tokens/card",
-    operation="integration.v2.tokens.card",
-    country_state_block=True,
-    country_state_after="city",
-    fields=_f(
-        "first_name",
-        "last_name",
-        "email",
-        "customer_reference",
-        "external_reference",
-        "card_number",
-        "card_expiry_month",
-        "card_expiry_year",
-        "card_cvv",
-        "country",
-        "address",
-        "city",
+#: Opens a hosted card tokenization. No card data is sent: the payer enters the
+#: card on GetPayIn's checkout. Every field is signed, in the documented field order.
+#: GetPayIn upper-cases ``currency`` before it checks the signature, so the SDK
+#: does too.
+TOKENIZATION_CREATE = EndpointSpec(
+    path="/api/v2/integration/tokens/init",
+    operation="integration.v2.tokens.init",
+    fields=(
+        *_f(
+            "first_name",
+            "last_name",
+            "email",
+            "customer_reference",
+            "external_reference",
+            "order_title",
+        ),
+        FieldSpec("currency", uppercase=True),
+        *_f("redirection_url", "webhook_url"),
     ),
 )
 

@@ -16,7 +16,6 @@ from getpayin import GetpayinClient
 from getpayin._field_orders import (
     CARD_CHARGE,
     CARD_REVOKE,
-    CARD_TOKENIZE,
     INVOICE_CREATE,
     PAYMENT_CHECK_STATUS,
     PAYMENT_REFUND,
@@ -39,7 +38,6 @@ ENDPOINT_SPECS = {
     "PAYMENT_REVERSE_AUTHORIZATION": PAYMENT_REVERSE_AUTHORIZATION,
     "PAYMENT_CHECK_STATUS": PAYMENT_CHECK_STATUS,
     "VCC_CHARGE": None,  # resolved below to avoid an import cycle in the map literal
-    "CARD_TOKENIZE": CARD_TOKENIZE,
     "CARD_CHARGE": CARD_CHARGE,
     "CARD_REVOKE": CARD_REVOKE,
     "RECURRING_CREATE": RECURRING_CREATE,
