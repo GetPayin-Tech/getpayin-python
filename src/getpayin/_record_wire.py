@@ -6,7 +6,6 @@ from typing import Any, Callable, Mapping, Sequence, TypeVar
 
 from .record_types import Money, Page, PageMeta, StatsRange
 
-R = TypeVar("R")
 T = TypeVar("T")
 
 __all__ = ["map_money", "map_page", "map_range", "map_series"]
@@ -34,6 +33,6 @@ def map_page(answer: Mapping[str, Any], mapper: Callable[[Any], T]) -> Page[T]:
     )
 
 
-def map_series(raw: Sequence[R] | None, mapper: Callable[[R], T]) -> list[T] | None:
+def map_series(raw: Sequence[Any] | None, mapper: Callable[[Any], T]) -> list[T] | None:
     """Map an optional series, leaving it out (``None``) when the answer has none."""
     return None if raw is None else [mapper(entry) for entry in raw]
