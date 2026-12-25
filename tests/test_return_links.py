@@ -270,6 +270,28 @@ class QueryParsingTest(unittest.TestCase):
             with self.subTest(label):
                 self.assertFalse(valid(link))
 
+    def test_a_single_leading_question_mark_starts_a_bare_query(self) -> None:
+        query = query_of(self.CASE["url"])
+
+        for label, link in {
+            "the location.search form": "?" + query,
+            "the same as bytes": ("?" + query).encode("ascii"),
+        }.items():
+            with self.subTest(label):
+                self.assertTrue(valid(link))
+
+    def test_a_second_question_mark_after_a_leading_one_is_refused(self) -> None:
+        query = query_of(self.CASE["url"])
+
+        for label, link in {
+            "two leading question marks": "??" + query,
+            "a leading one and one in a value": "?note=a?b&" + query,
+            "a leading one after a space": " ?" + query,
+            "a leading one after text": "junk?" + query,
+        }.items():
+            with self.subTest(label):
+                self.assertFalse(valid(link))
+
     def test_an_encoded_question_mark_and_hash_are_ordinary_characters(self) -> None:
         query = query_of(self.CASE["url"])
 

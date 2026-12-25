@@ -338,7 +338,9 @@ def _text_pairs(text: str) -> list[tuple[str, str]]:
     at its first ``?`` and the query is what follows. Anything else is a bare
     query string and is read whole, so a value that holds ``://`` does not make
     it a URL, and a raw ``?`` in it is refused rather than read as the start of
-    a query.
+    a query. One leading ``?`` with nothing before it (the form of a browser's
+    ``location.search``) is the start of that query and is dropped; a second
+    ``?`` is refused.
 
     A ``#`` anywhere is refused. A browser never sends a fragment to a server,
     so a link a server received has none, and a link that has one was not
@@ -350,7 +352,7 @@ def _text_pairs(text: str) -> list[tuple[str, str]]:
     is_address = _SCHEME_URL.match(text) is not None or text.startswith("/")
 
     if not is_address:
-        return _query_pairs(text)
+        return _query_pairs(text[1:] if text.startswith("?") else text)
 
     return _query_pairs(text.partition("?")[2])
 
