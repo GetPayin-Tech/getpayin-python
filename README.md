@@ -590,7 +590,7 @@ How the query is read:
 
 - It is split on `&` only and decoded like `urllib.parse.parse_qsl`: `+` and `%20`
   both mean a space. A raw `;` anywhere in the query is refused. GetPayIn writes
-  every `;` as `%3B`, and Python before 3.9.2 also split on `;`, so refusing it
+  every `;` as `%3B`, and older Python interpreters may also split on `;`, so refusing it
   keeps every Python version and framework reading the same values.
 - A parameter the verifier reads (`success`, `invoice_id`, `invoice_status`,
   `message`, `external_reference`, `signature`, `signature_v2` and `state`)
