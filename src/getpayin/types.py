@@ -155,6 +155,12 @@ class WebhookEvent:
     ``message`` are ``None``, and what the payload claims is on
     ``unverified_event`` and ``unverified_message``. The rest stay on ``raw``.
 
+    ``event_triggered_at``, ``timezone``, ``auth_code``, ``refund_amount`` and
+    ``refund_currency`` are delivered outside both signatures: read them as
+    information, not as something the signature vouched for. ``refund_amount`` is
+    in major units, as delivered, and each partial refund is its own
+    ``invoice.refunded`` webhook, so confirm the amount against your own records.
+
     The card fields are filled only on ``card_token.created``, and only once the
     card was actually saved: a ``card_token.failed`` event carries the
     tokenisation and nothing else.
@@ -170,6 +176,8 @@ class WebhookEvent:
     invoice_status: str | None = None
     message: str | None = None
     auth_code: str | None = None
+    refund_amount: str | float | None = None
+    refund_currency: str | None = None
     mandate_id: str | None = None
     external_reference: str | None = None
     subscription_status: str | None = None

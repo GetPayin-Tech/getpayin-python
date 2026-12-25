@@ -141,6 +141,37 @@ class VersionTwoTest(unittest.TestCase):
 
         self.assertTrue(WEBHOOKS.is_valid(_signed_v2(genuine)))
 
+    def test_the_refund_extras_are_exposed_as_unsigned_information(self) -> None:
+        event = WEBHOOKS.verify(golden_webhook("invoice.refunded"))
+
+        self.assertEqual(event.event, WebhookEventType.INVOICE_REFUNDED)
+        self.assertEqual(event.refund_amount, "10.50")
+        self.assertEqual(event.refund_currency, "EGP")
+        self.assertEqual(event.auth_code, "A1B2C3")
+        self.assertEqual(event.external_reference, "1057")
+
+    def test_the_refund_extras_are_not_read_from_a_version_1_delivery(self) -> None:
+        event = WEBHOOKS.verify(without_v2(golden_webhook("invoice.refunded")))
+
+        self.assertIsNone(event.refund_amount)
+        self.assertIsNone(event.refund_currency)
+        self.assertEqual(event.raw["refund_amount"], "10.50")
+
+    def test_two_partial_refunds_are_two_deliveries_each_with_its_own_amount(self) -> None:
+        fields = {
+            "event": "invoice.refunded",
+            "success": 1,
+            "invoice_id": 4512,
+            "invoice_status": "PARTIALLY_REFUNDED",
+            "message": "Refunded",
+        }
+        extras = {"refund_currency": "EGP"}
+        first = WEBHOOKS.verify(_signed_v2(dict(fields, refund_amount=3.5, **extras)))
+        second = WEBHOOKS.verify(_signed_v2(dict(fields, refund_amount=2.25, **extras)))
+
+        self.assertEqual((first.refund_amount, second.refund_amount), (3.5, 2.25))
+        self.assertEqual(first.invoice_id, second.invoice_id)
+
     def test_a_return_link_signature_is_refused_on_a_webhook(self) -> None:
         link_signature = build_signature(["0", "4513", "UNPAID", "Declined"], HASH_TOKEN)
         replay = {

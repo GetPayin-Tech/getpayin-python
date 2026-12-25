@@ -275,8 +275,9 @@ class Webhooks:
         """The event for a payload whose version 2 signature verified.
 
         Every field of the payload that the signature covers is authenticated,
-        the event name included. ``event_triggered_at``, ``timezone`` and
-        ``auth_code`` are delivered outside the signature and are not.
+        the event name included. ``event_triggered_at``, ``timezone``, ``auth_code``,
+        ``refund_amount`` and ``refund_currency`` are delivered outside the
+        signature and are not.
         """
         return WebhookEvent(
             signature_version=2,
@@ -288,6 +289,8 @@ class Webhooks:
             invoice_status=payload.get("invoice_status"),
             message=payload.get("message"),
             auth_code=payload.get("auth_code"),
+            refund_amount=payload.get("refund_amount"),
+            refund_currency=payload.get("refund_currency"),
             mandate_id=payload.get("mandate_id"),
             external_reference=payload.get("external_reference"),
             subscription_status=payload.get("subscription_status"),
