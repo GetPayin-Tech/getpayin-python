@@ -29,6 +29,7 @@ from .errors import (
     GetpayinConnectionError,
     GetpayinIdempotencyKeyError,
     GetpayinNotFoundError,
+    GetpayinOutcomeUnknownError,
     GetpayinValidationError,
 )
 
@@ -47,14 +48,21 @@ _CHARGE_ALREADY_SUBMITTED_MESSAGE = (
     "This charge was already submitted with the same idempotency key."
 )
 
-#: The message for a success status whose body is not a JSON object, on a call
-#: that may have charged a card. The answer cannot be read, so the charge may
-#: have gone through. The error keeps the real status, which is never retried.
-_UNKNOWN_OUTCOME_MESSAGE = (
-    "The server answered with a success status but a body that is not JSON, so the "
-    "outcome is unknown and the charge may have gone through. Check your records or "
-    "wait for the webhook before you charge again."
-)
+#: The message for a success status whose body is not a JSON object, by the
+#: error that carries it. The answer cannot be read, so the call may have taken
+#: effect. The error keeps the real status, and the call is never retried.
+_UNKNOWN_OUTCOME_MESSAGES: dict[type[GetpayinApiError], str] = {
+    GetpayinChargeUnconfirmedError: (
+        "The server answered with a success status but a body that is not JSON, so the "
+        "outcome is unknown and the charge may have gone through. Check your records or "
+        "wait for the webhook before you charge again."
+    ),
+    GetpayinOutcomeUnknownError: (
+        "The server answered with a success status but a body that is not JSON, so the "
+        "outcome is unknown and the operation may have taken effect. Check the payment "
+        "status or wait for the webhook before you try again."
+    ),
+}
 
 #: A key a header can carry unchanged: printable ASCII (0x21 to 0x7E), with
 #: spaces allowed only between visible characters, because a client strips them
@@ -75,6 +83,7 @@ def execute(
     replay_safe: Optional[bool] = None,
     envelope: bool = False,
     accept_statuses: Sequence[int] = (),
+    unknown_outcome: type[GetpayinApiError] | None = None,
 ) -> Any:
     """Run a request and return the ``data`` payload of the success envelope.
 
@@ -91,7 +100,9 @@ def execute(
     list's ``meta``). ``accept_statuses`` lists HTTP statuses, other than 2xx
     successes, whose body is an answer and not an error: the call returns the
     whole body, unparsed into ``data``. A charge that waits for the payer to
-    authenticate answers 202 with ``success: false``.
+    authenticate answers 202 with ``success: false``. ``unknown_outcome`` names the
+    error (a key of ``_UNKNOWN_OUTCOME_MESSAGES``) raised when a 2xx answer is not
+    a JSON object, for a call that may have moved money; its status is the real one.
     """
     _assert_idempotency_key(idempotency_key)
 
@@ -111,6 +122,7 @@ def execute(
                 idempotency_key=idempotency_key if keyed else None,
                 envelope=envelope,
                 accept_statuses=accept_statuses,
+                unknown_outcome=unknown_outcome,
             )
         except (GetpayinApiError, GetpayinConnectionError) as error:
             if attempt >= max_attempts or not _is_transient(error):
@@ -172,6 +184,7 @@ def _attempt_request(
     idempotency_key: str | None,
     envelope: bool = False,
     accept_statuses: Sequence[int] = (),
+    unknown_outcome: type[GetpayinApiError] | None = None,
 ) -> Any:
     url = _build_url(config.base_url, path, query)
 
@@ -190,7 +203,7 @@ def _attempt_request(
     except Exception as error:  # noqa: BLE001 - any transport failure is a connection error
         raise GetpayinConnectionError(f"Request to {path} failed.", cause=error) from error
 
-    return _handle_response(response, path, envelope, accept_statuses)
+    return _handle_response(response, path, envelope, accept_statuses, unknown_outcome)
 
 
 def _handle_response(
@@ -198,6 +211,7 @@ def _handle_response(
     path: str,
     envelope: bool = False,
     accept_statuses: Sequence[int] = (),
+    unknown_outcome: type[GetpayinApiError] | None = None,
 ) -> Any:
     parsed = _safe_json_parse(response.text)
     ok = 200 <= response.status < 300
@@ -205,8 +219,10 @@ def _handle_response(
     if response.status in accept_statuses and isinstance(parsed, dict):
         return parsed
 
-    if ok and accept_statuses and not isinstance(parsed, dict):
-        raise GetpayinApiError(_UNKNOWN_OUTCOME_MESSAGE, status=response.status, raw=parsed)
+    if ok and unknown_outcome is not None and not isinstance(parsed, dict):
+        raise unknown_outcome(
+            _UNKNOWN_OUTCOME_MESSAGES[unknown_outcome], status=response.status, raw=parsed
+        )
 
     if not ok or _is_failure_envelope(parsed):
         raise _to_api_error(

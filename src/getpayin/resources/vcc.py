@@ -6,6 +6,7 @@ from typing import Any, Mapping, Sequence, Union
 
 from .._field_orders import VCC_CHARGE
 from .._validation import refuse_together_with_items, require_present
+from ..errors import GetpayinChargeUnconfirmedError
 from ..types import VccChargeResult
 from ._base import Resource
 
@@ -62,7 +63,8 @@ class Vcc(Resource):
         attempt for the same card and amount is still unanswered, the call raises
         :class:`~getpayin.GetpayinChargeUnconfirmedError`: the card may already be
         charged, so check your records or wait for the webhook before you charge
-        again. A repeated charge can also raise
+        again. A 2xx answer whose body is not a JSON object raises the same error
+        with the real status. A repeated charge can also raise
         :class:`~getpayin.GetpayinChargeAlreadySubmittedError`. Neither is ever
         retried by the SDK.
         """
@@ -90,7 +92,12 @@ class Vcc(Resource):
 
         _assert_vcc_params(params)
 
-        data = self._post(VCC_CHARGE, params, idempotency_key=idempotency_key)
+        data = self._post(
+            VCC_CHARGE,
+            params,
+            idempotency_key=idempotency_key,
+            unknown_outcome=GetpayinChargeUnconfirmedError,
+        )
 
         return VccChargeResult(
             invoice_id=data["invoice_id"],

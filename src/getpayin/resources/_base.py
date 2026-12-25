@@ -7,6 +7,7 @@ from typing import Any, Mapping, Optional, Sequence
 from .._field_orders import EndpointSpec
 from .._sign_request import build_signed_body
 from ..config import ResolvedConfig
+from ..errors import GetpayinApiError
 from ..http import execute
 
 __all__ = ["Resource"]
@@ -31,6 +32,7 @@ class Resource:
         replay_safe: Optional[bool] = None,
         envelope: bool = False,
         accept_statuses: Sequence[int] = (),
+        unknown_outcome: type[GetpayinApiError] | None = None,
     ) -> Any:
         body = build_signed_body(
             spec, params, self._config.public_token, self._config.hash_token
@@ -45,4 +47,5 @@ class Resource:
             replay_safe=replay_safe,
             envelope=envelope,
             accept_statuses=accept_statuses,
+            unknown_outcome=unknown_outcome,
         )

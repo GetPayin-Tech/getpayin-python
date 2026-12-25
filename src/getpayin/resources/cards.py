@@ -15,7 +15,7 @@ from .._field_orders import (
 from .._sign_request import is_blank
 from .._trim import server_trim
 from .._validation import refuse, refuse_together_with_items, require_present
-from ..errors import GetpayinApiError
+from ..errors import GetpayinApiError, GetpayinChargeUnconfirmedError
 from ..types import (
     ChargeTokenAuthenticationRequired,
     ChargeTokenResult,
@@ -151,8 +151,11 @@ class Cards(Resource):
         invoice id; do not retry it as if it were a transient failure. A repeated
         charge can raise :class:`~getpayin.GetpayinChargeAlreadySubmittedError`:
         the first attempt was recorded and its outcome is unknown, so check your
-        records or the webhook before you charge again. The SDK never retries a
-        charge without an ``idempotency_key``, and never retries that answer.
+        records or the webhook before you charge again. A 2xx answer whose body is
+        not a JSON object raises :class:`~getpayin.GetpayinChargeUnconfirmedError`
+        with the real status: the charge may have gone through, so check before
+        you charge again. The SDK never retries a charge without an
+        ``idempotency_key``, and never retries either of those answers.
         """
         params = {
             "card_token": card_token,
@@ -188,6 +191,7 @@ class Cards(Resource):
             idempotency_key=idempotency_key,
             envelope=True,
             accept_statuses=(202,),
+            unknown_outcome=GetpayinChargeUnconfirmedError,
         )
 
         if isinstance(answer, dict) and answer.get("status") == "requires_authentication":
@@ -241,7 +245,9 @@ class Cards(Resource):
         ``invoice_id`` and ``authentication_transaction_id`` from the
         :class:`~getpayin.ChargeTokenAuthenticationRequired` answer once the payer
         is back. A failed authentication raises :class:`~getpayin.GetpayinApiError`
-        with status 422. The call carries no idempotency key and the SDK does not
+        with status 422. A 2xx answer whose body is not a JSON object raises
+        :class:`~getpayin.GetpayinChargeUnconfirmedError`: the charge may have
+        gone through. The call carries no idempotency key and the SDK does not
         retry it.
         """
         data = self._post(
@@ -251,6 +257,7 @@ class Cards(Resource):
                 "invoice_id": invoice_id,
                 "authentication_transaction_id": authentication_transaction_id,
             },
+            unknown_outcome=GetpayinChargeUnconfirmedError,
         )
 
         return _to_charge_result(data)

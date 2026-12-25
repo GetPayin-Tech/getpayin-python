@@ -17,6 +17,7 @@ __all__ = [
     "GetpayinConflictError",
     "GetpayinIdempotencyKeyError",
     "GetpayinChargeAlreadySubmittedError",
+    "GetpayinOutcomeUnknownError",
     "GetpayinChargeUnconfirmedError",
     "GetpayinSignatureError",
     "GetpayinConnectionError",
@@ -166,10 +167,27 @@ class GetpayinChargeAlreadySubmittedError(GetpayinApiError):
     """
 
 
-class GetpayinChargeUnconfirmedError(GetpayinApiError):
-    """Raised when ``vcc.charge`` is answered with 422 and ``unconfirmed: true``.
+class GetpayinOutcomeUnknownError(GetpayinApiError):
+    """Raised when a money-moving call got a success status but no readable answer.
 
-    The server also gives it the code ``charge_unconfirmed``.
+    A ``payments.settle``, ``payments.void`` or ``payments.reverse_authorization``
+    answered 2xx with a body that is not a JSON object. The server accepted the
+    request, so the operation may have taken effect. ``status`` is the real HTTP
+    status. It is not a failure.
+
+    Treat the outcome as unknown. Call ``payments.check_status`` or wait for the
+    webhook before you try again. The SDK never retries these calls.
+    """
+
+
+class GetpayinChargeUnconfirmedError(GetpayinOutcomeUnknownError):
+    """Raised when a charge may have gone through but its outcome is unknown.
+
+    Two cases. ``vcc.charge`` is answered with 422 and ``unconfirmed: true``
+    (the server also gives it the code ``charge_unconfirmed``). Or
+    ``cards.charge``, ``cards.complete_authentication`` or ``vcc.charge`` is
+    answered with a 2xx status and a body that is not a JSON object; ``status``
+    is then the real 2xx status.
 
     The bank never answered, or an earlier attempt for the same card and amount
     is still unanswered, so the card may already have been charged. It is not a

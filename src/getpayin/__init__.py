@@ -21,6 +21,7 @@ from .errors import (
     GetpayinError,
     GetpayinIdempotencyKeyError,
     GetpayinNotFoundError,
+    GetpayinOutcomeUnknownError,
     GetpayinSignatureError,
     GetpayinValidationError,
 )
@@ -77,6 +78,7 @@ __all__ = [
     "GetpayinIdempotencyKeyError",
     "GetpayinChargeAlreadySubmittedError",
     "GetpayinChargeUnconfirmedError",
+    "GetpayinOutcomeUnknownError",
     "GetpayinSignatureError",
     "GetpayinConnectionError",
     "GetpayinValidationError",

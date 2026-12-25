@@ -11,6 +11,7 @@ from .._field_orders import (
     PAYMENT_SETTLE,
     PAYMENT_VOID,
 )
+from ..errors import GetpayinOutcomeUnknownError
 from ..types import PaymentResult, RefundResult
 from ._base import Resource
 
@@ -24,9 +25,17 @@ class Payments(Resource):
         """Void a paid invoice (``POST /api/integration/void``).
 
         Never retried: the API does not read an ``Idempotency-Key`` here, so a
-        replay could act twice.
+        replay could act twice. A 2xx answer whose body is not a JSON object raises
+        :class:`~getpayin.GetpayinOutcomeUnknownError`: the void may have taken
+        effect, so call :meth:`check_status` before you try again.
         """
-        return _payment(self._post(PAYMENT_VOID, {"invoice_id": invoice_id}))
+        return _payment(
+            self._post(
+                PAYMENT_VOID,
+                {"invoice_id": invoice_id},
+                unknown_outcome=GetpayinOutcomeUnknownError,
+            )
+        )
 
     def refund(
         self,
@@ -60,16 +69,33 @@ class Payments(Resource):
 
         Never retried: the API does not read an ``Idempotency-Key`` here, so a
         replay after a lost answer could capture twice. If the answer is lost,
-        call :meth:`check_status` before you capture again.
+        call :meth:`check_status` before you capture again. A 2xx answer whose body
+        is not a JSON object raises :class:`~getpayin.GetpayinOutcomeUnknownError`
+        for the same reason.
         """
-        return _payment(self._post(PAYMENT_SETTLE, {"invoice_id": invoice_id, "amount": amount}))
+        return _payment(
+            self._post(
+                PAYMENT_SETTLE,
+                {"invoice_id": invoice_id, "amount": amount},
+                unknown_outcome=GetpayinOutcomeUnknownError,
+            )
+        )
 
     def reverse_authorization(self, *, invoice_id: Numeric) -> PaymentResult:
         """Reverse an authorization hold (``POST /api/integration/reverse-authorization``).
 
         Never retried: the API does not read an ``Idempotency-Key`` here.
+        A 2xx answer whose body is not a JSON object raises
+        :class:`~getpayin.GetpayinOutcomeUnknownError`: the reversal may have taken
+        effect, so call :meth:`check_status` before you try again.
         """
-        return _payment(self._post(PAYMENT_REVERSE_AUTHORIZATION, {"invoice_id": invoice_id}))
+        return _payment(
+            self._post(
+                PAYMENT_REVERSE_AUTHORIZATION,
+                {"invoice_id": invoice_id},
+                unknown_outcome=GetpayinOutcomeUnknownError,
+            )
+        )
 
     def check_status(self, *, invoice_id: Numeric) -> PaymentResult:
         """Query the current gateway status of an invoice.
