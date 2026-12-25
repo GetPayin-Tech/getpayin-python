@@ -85,6 +85,7 @@ def execute(
     envelope: bool = False,
     accept_statuses: Sequence[int] = (),
     unknown_outcome: type[GetpayinApiError] | None = None,
+    bare_success: bool = False,
 ) -> Any:
     """Run a request and return the ``data`` payload of the success envelope.
 
@@ -104,6 +105,9 @@ def execute(
     authenticate answers 202 with ``success: false``. ``unknown_outcome`` names the
     error (a key of ``_UNKNOWN_OUTCOME_MESSAGES``) raised when a 2xx answer is not
     a JSON object, for a call that may have moved money; its status is the real one.
+    ``bare_success=True`` is for a call whose success answer carries no ``data``
+    (``{"success": true, "message": ...}``): the whole body is returned, and a body
+    that is not a JSON object with ``success`` true is still an error.
     """
     _assert_idempotency_key(idempotency_key)
 
@@ -124,6 +128,7 @@ def execute(
                 envelope=envelope,
                 accept_statuses=accept_statuses,
                 unknown_outcome=unknown_outcome,
+                bare_success=bare_success,
             )
         except (GetpayinApiError, GetpayinConnectionError) as error:
             if attempt >= max_attempts or not _is_transient(error):
@@ -188,6 +193,7 @@ def _attempt_request(
     envelope: bool = False,
     accept_statuses: Sequence[int] = (),
     unknown_outcome: type[GetpayinApiError] | None = None,
+    bare_success: bool = False,
 ) -> Any:
     url = _build_url(config.base_url, path, query)
 
@@ -206,7 +212,9 @@ def _attempt_request(
     except Exception as error:  # noqa: BLE001 - any transport failure is a connection error
         raise GetpayinConnectionError(f"Request to {path} failed.", cause=error) from error
 
-    return _handle_response(response, path, envelope, accept_statuses, unknown_outcome)
+    return _handle_response(
+        response, path, envelope, accept_statuses, unknown_outcome, bare_success
+    )
 
 
 def _handle_response(
@@ -215,6 +223,7 @@ def _handle_response(
     envelope: bool = False,
     accept_statuses: Sequence[int] = (),
     unknown_outcome: type[GetpayinApiError] | None = None,
+    bare_success: bool = False,
 ) -> Any:
     parsed = _safe_json_parse(response.text)
     ok = 200 <= response.status < 300
@@ -222,6 +231,9 @@ def _handle_response(
     accepted = response.status in accept_statuses
 
     if accepted and _has_data(parsed, strict=True, envelope=False):
+        return parsed
+
+    if ok and bare_success and isinstance(parsed, dict) and parsed.get("success") is True:
         return parsed
 
     if ok and not _has_data(

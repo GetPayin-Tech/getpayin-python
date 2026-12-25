@@ -263,10 +263,18 @@ class Cards(Resource):
         return _to_charge_result(data)
 
     def revoke(self, *, card_token: str) -> RevokeTokenResult:
-        """Revoke a vaulted card token (``POST /api/v2/integration/tokens/revoke``)."""
-        data = self._post(CARD_REVOKE, {"card_token": card_token})
+        """Revoke a saved card token (``POST /api/v2/integration/tokens/revoke``).
 
-        return RevokeTokenResult(message=data.get("message") or "Token revoked.")
+        The server answers ``{"success": true, "message": "Token revoked."}`` with
+        no ``data``, so that body is the success. A 2xx body that is not a JSON
+        object with ``success`` true raises :class:`~getpayin.GetpayinApiError`.
+        """
+        answer = self._post(CARD_REVOKE, {"card_token": card_token}, bare_success=True)
+        message = answer.get("message")
+
+        return RevokeTokenResult(
+            message=message if isinstance(message, str) and message else "Token revoked."
+        )
 
 
 def _to_charge_result(data: Mapping[str, Any]) -> ChargeTokenResult:

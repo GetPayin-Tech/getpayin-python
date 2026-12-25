@@ -7,6 +7,7 @@ answer could act twice.
 
 from __future__ import annotations
 
+import json
 import socket
 import unittest
 from typing import Any, Callable
@@ -14,7 +15,9 @@ from typing import Any, Callable
 from helpers import FakeTransport, failure, make_client, ok
 
 from getpayin import GetpayinApiError, GetpayinConnectionError, GetpayinValidationError
+from getpayin.config import HttpResponse
 
+REVOKE_BODY = {"success": True, "message": "Token revoked."}
 PAYMENT = {"invoice_id": 1, "paid_status": "PAID", "auth_code": "A"}
 CHECKOUT = {"checkout_url": "https://x/y", "invoice_id": 1, "expires_at": "t"}
 CHARGE = {
@@ -49,7 +52,15 @@ RECURRING = dict(
 Call = Callable[..., Any]
 
 
-def _calls() -> list[tuple[str, dict[str, Any], Call, str, bool]]:
+def _success(label: str, data: Any) -> HttpResponse:
+    """The server's success answer for a call, which for a revoke carries no ``data``."""
+    if label == "cards.revoke":
+        return HttpResponse(status=200, text=json.dumps(REVOKE_BODY))
+
+    return ok(data)
+
+
+def _calls() -> list[tuple[str, Any, Call, str, bool]]:
     """Each public call with a success body, whether it honors a key, and its default."""
     return [
         ("invoices.create", CHECKOUT, lambda c, **k: c.invoices.create(**INIT, **k), "key", False),
@@ -86,7 +97,7 @@ def _calls() -> list[tuple[str, dict[str, Any], Call, str, bool]]:
         ),
         (
             "cards.revoke",
-            {"message": "Token revoked."},
+            None,
             lambda c: c.cards.revoke(card_token="tok"),
             "",
             False,
@@ -122,7 +133,7 @@ class RetryGatingTest(unittest.TestCase):
                 continue
 
             with self.subTest(label):
-                transport = FakeTransport(failure(503, message="down"), ok(data))
+                transport = FakeTransport(failure(503, message="down"), _success(label, data))
                 call(make_client(transport), idempotency_key="k-1")
 
                 self.assertEqual(len(transport.calls), 2)
@@ -135,7 +146,7 @@ class RetryGatingTest(unittest.TestCase):
                 continue
 
             with self.subTest(label):
-                transport = FakeTransport(failure(503, message="down"), ok(data))
+                transport = FakeTransport(failure(503, message="down"), _success(label, data))
 
                 with self.assertRaises(GetpayinApiError):
                     call(make_client(transport))
@@ -149,7 +160,7 @@ class RetryGatingTest(unittest.TestCase):
                 continue
 
             with self.subTest(label):
-                transport = FakeTransport(failure(503, message="down"), ok(data))
+                transport = FakeTransport(failure(503, message="down"), _success(label, data))
                 call(make_client(transport))
 
                 self.assertEqual(len(transport.calls), 2)
@@ -157,7 +168,7 @@ class RetryGatingTest(unittest.TestCase):
     def test_a_lost_connection_is_replayed_only_when_replay_is_safe(self) -> None:
         for label, data, call, takes_key, replayed in _calls():
             with self.subTest(label):
-                transport = FakeTransport(ConnectionResetError("reset"), ok(data))
+                transport = FakeTransport(ConnectionResetError("reset"), _success(label, data))
                 client = make_client(transport)
 
                 if replayed:
