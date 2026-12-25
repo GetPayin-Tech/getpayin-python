@@ -212,11 +212,19 @@ class QueryParsingTest(unittest.TestCase):
         self.assertTrue(valid(url))
         self.assertTrue(valid(path))
 
-    def test_the_fragment_is_never_read(self) -> None:
+    def test_a_raw_hash_is_refused_in_any_text_form(self) -> None:
         url = self.CASE["url"]
+        query = query_of(url)
 
-        self.assertTrue(valid(url + "#success=0&invoice_id=1"))
-        self.assertFalse(valid(url.split("?", 1)[0] + "#" + query_of(url)))
+        for label, link in {
+            "a trailing fragment": url + "#top",
+            "a fragment holding a query": url + "#success=0&invoice_id=1",
+            "a fragment in place of the query": url.split("?", 1)[0] + "#" + query,
+            "a path with a fragment": "/return?" + query + "#top",
+            "the same as bytes": (url + "#top").encode("ascii"),
+        }.items():
+            with self.subTest(label):
+                self.assertFalse(valid(link))
 
     def test_a_pair_with_no_equals_sign_and_empty_pairs_are_tolerated(self) -> None:
         self.assertTrue(valid(self.CASE["url"] + "&&flag&"))

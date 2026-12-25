@@ -328,15 +328,20 @@ def _text_pairs(text: str) -> list[tuple[str, str]]:
     first ``?`` and the query is what follows. Anything else is a bare query
     string and is read whole, so a ``?`` inside it is not mistaken for the start
     of one.
+
+    A ``#`` anywhere is refused. A browser never sends a fragment to a server,
+    so a link a server received has none, and a link that has one was not
+    received as it was sent.
     """
+    if "#" in text:
+        raise GetpayinSignatureError('Return link contains a "#".')
+
     is_address = "://" in text or text.startswith("/")
 
     if not is_address:
         return _query_pairs(text)
 
-    without_fragment = text.split("#", 1)[0]
-
-    return _query_pairs(without_fragment.partition("?")[2])
+    return _query_pairs(text.partition("?")[2])
 
 
 def _query_pairs(query: str) -> list[tuple[str, str]]:

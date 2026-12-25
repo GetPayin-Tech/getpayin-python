@@ -552,8 +552,11 @@ app integration, to your app's return link) with the outcome on the address.
 
 The `redirection_url` you register for a payment must not contain a `#fragment`.
 The result parameters are added to it as a query string, and a fragment would hide
-them from your server. A `#fragment` never reaches your server, and the verifier
-ignores everything after a `#` in a string you give it.
+them from your server. A `#fragment` never reaches your server, so a link your
+server received has none, and the verifier refuses a string or bytes that contains
+a raw `#`. For a mobile app, pass your server the query string of the return link,
+not the whole deep link: the return scheme you register must not contain a
+`#fragment` either, or the result parameters end up inside it.
 
 ```python
 link = getpayin.return_links.verify(
