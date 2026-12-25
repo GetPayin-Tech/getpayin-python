@@ -81,8 +81,8 @@ def _f(*names: str) -> tuple[FieldSpec, ...]:
 
 INVOICE_CREATE = EndpointSpec(
     path="/api/v2/integration/init",
-    idempotent=True,
     operation="integration.v2.init",
+    idempotent=True,
     fields=(
         *_f(
             "first_name",
@@ -99,8 +99,17 @@ INVOICE_CREATE = EndpointSpec(
             "webhook_url",
             "order_details",
         ),
+        FieldSpec("customer_id", skip_blank=True),
+        FieldSpec("items", items=True),
         FieldSpec("payment_mode", signed=False),
         FieldSpec("iframe", signed=False),
+        FieldSpec("installments_enabled", signed=False),
+        FieldSpec("installments", signed=False),
+        FieldSpec("tokenize", signed=False),
+        FieldSpec("tokenization_consent_text", signed=False),
+        FieldSpec("mode", signed=False),
+        FieldSpec("external_reference", signed=False),
+        FieldSpec("return_state", signed=False),
     ),
 )
 

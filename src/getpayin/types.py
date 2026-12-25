@@ -12,6 +12,7 @@ from typing import Any, Dict, Optional
 
 __all__ = [
     "WebhookEventType",
+    "HostedFieldsHandoff",
     "CreateInvoiceResult",
     "PaymentResult",
     "RefundResult",
@@ -55,10 +56,31 @@ class WebhookEventType:
 
 
 @dataclass(frozen=True)
+class HostedFieldsHandoff:
+    """What a page needs to mount the hosted card fields (``mode="fields"``)."""
+
+    client_token: str
+    sdk_url: str
+    origin: str
+    expires_at: str
+
+
+@dataclass(frozen=True)
 class CreateInvoiceResult:
+    """A created checkout.
+
+    ``external_reference`` is present when the call sent one, as the server
+    stored it. ``tokenization_id`` is present when the call asked to keep the
+    card (``tokenize=True``). ``fields`` is present with ``mode="fields"``;
+    ``checkout_url`` comes back either way and stays the fallback.
+    """
+
     checkout_url: str
     invoice_id: int
     expires_at: str
+    external_reference: str | None = None
+    tokenization_id: str | None = None
+    fields: HostedFieldsHandoff | None = None
 
 
 @dataclass(frozen=True)
