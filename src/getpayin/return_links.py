@@ -64,6 +64,7 @@ _SINGLE_VALUE_PARAMETERS = frozenset(
 _FAILED = "Return link signature verification failed."
 _CONTEXTS = ("redirect", "app_return")
 _DIGITS = re.compile(r"[0-9]+")
+_SCHEME_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://")
 
 #: Passed as ``expected_state`` by default: the key is absent, so the check is skipped.
 _OMITTED: Any = object()
@@ -333,10 +334,11 @@ def _pairs(link: ReturnLinkInput) -> list[tuple[str, str]]:
 def _text_pairs(text: str) -> list[tuple[str, str]]:
     """The pairs of a link given as text.
 
-    A URL (it contains ``://``) or a path (it starts with ``/``) is cut at its
-    first ``?`` and the query is what follows. Anything else is a bare query
-    string and is read whole, so a ``?`` inside it is not mistaken for the start
-    of one.
+    A URL (it starts with ``scheme://``) or a path (it starts with ``/``) is cut
+    at its first ``?`` and the query is what follows. Anything else is a bare
+    query string and is read whole, so a value that holds ``://`` does not make
+    it a URL, and a raw ``?`` in it is refused rather than read as the start of
+    a query.
 
     A ``#`` anywhere is refused. A browser never sends a fragment to a server,
     so a link a server received has none, and a link that has one was not
@@ -345,7 +347,7 @@ def _text_pairs(text: str) -> list[tuple[str, str]]:
     if "#" in text:
         raise GetpayinSignatureError('Return link contains a "#".')
 
-    is_address = "://" in text or text.startswith("/")
+    is_address = _SCHEME_URL.match(text) is not None or text.startswith("/")
 
     if not is_address:
         return _query_pairs(text)

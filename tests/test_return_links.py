@@ -275,6 +275,31 @@ class QueryParsingTest(unittest.TestCase):
 
         self.assertTrue(valid("note=a%3Fb%23c&" + query))
 
+    def test_a_bare_query_with_a_url_in_a_value_is_read_whole(self) -> None:
+        query = query_of(self.CASE["url"])
+
+        for label, link in {
+            "a scheme url in a value": "next=https://shop.example.com/a&" + query,
+            "a url with a path in a value": "next=https://shop.example.com/a/b&" + query,
+            "a url after the signed fields": query + "&next=https://shop.example.com/a",
+            "the same as bytes": ("next=https://x&" + query).encode("ascii"),
+        }.items():
+            with self.subTest(label):
+                self.assertTrue(valid(link))
+
+    def test_text_before_a_question_mark_in_a_non_url_is_refused(self) -> None:
+        query = query_of(self.CASE["url"])
+
+        for label, link in {
+            "a failed field then a url with a question mark": (
+                "success=0&next=https://x?" + query
+            ),
+            "text then a question mark": "junk?" + query,
+            "a raw question mark in a value with a url": "next=https://x?a=1&" + query,
+        }.items():
+            with self.subTest(label):
+                self.assertFalse(valid(link))
+
     def test_only_a_url_or_a_path_is_cut_at_its_question_mark(self) -> None:
         url = self.CASE["url"]
         path = "/return?" + query_of(url)
