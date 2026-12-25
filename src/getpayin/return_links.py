@@ -61,6 +61,7 @@ _SINGLE_VALUE_PARAMETERS = frozenset(
     _SIGNED_PARAMETERS + ("signature", "signature_v2", "state", "auth_code", "card_token")
 )
 
+_FAILED = "Return link signature verification failed."
 _CONTEXTS = ("redirect", "app_return")
 _DIGITS = re.compile(r"[0-9]+")
 
@@ -147,10 +148,13 @@ class ReturnLinks:
         if provided_v2 is not None:
             _assert_core_fields_present(params)
 
-            expected = build_signature_v2(context, _signed_fields(params), secret)
+            try:
+                expected = build_signature_v2(context, _signed_fields(params), secret)
+            except UnicodeEncodeError as error:
+                raise GetpayinSignatureError(_FAILED) from error
 
             if not signatures_equal(expected, provided_v2):
-                raise GetpayinSignatureError("Return link signature verification failed.")
+                raise GetpayinSignatureError(_FAILED)
 
             _assert_expected_state(params, expected_state)
 
@@ -171,8 +175,13 @@ class ReturnLinks:
         ):
             raise GetpayinSignatureError("Return link does not have the expected shape.")
 
-        if not signatures_equal(_signature_v1(params, secret), provided):
-            raise GetpayinSignatureError("Return link signature verification failed.")
+        try:
+            expected_v1 = _signature_v1(params, secret)
+        except UnicodeEncodeError as error:
+            raise GetpayinSignatureError(_FAILED) from error
+
+        if not signatures_equal(expected_v1, provided):
+            raise GetpayinSignatureError(_FAILED)
 
         _assert_expected_state(params, expected_state)
 

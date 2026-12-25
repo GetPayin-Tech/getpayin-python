@@ -14,6 +14,7 @@ from typing import Any
 from helpers import GOLDEN_V2, HASH_TOKEN, golden_webhook, without_v2
 
 from getpayin import GetpayinClient
+from getpayin.coerce import coerce_to_string
 from getpayin.errors import GetpayinSignatureError, GetpayinValidationError
 from getpayin.signature import build_signature, build_signature_v2
 from getpayin.types import WebhookEventType
@@ -330,3 +331,53 @@ class HashTokenOverrideTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InvoiceIdTest(unittest.TestCase):
+    def payload(self, invoice_id: Any) -> dict[str, Any]:
+        base = golden_webhook("invoice.paid, message null")
+        fields = {k: v for k, v in base.items() if k not in ("signature", "signature_v2")}
+        fields["invoice_id"] = invoice_id
+        signable = {
+            key: "" if value is None else coerce_to_string(value)
+            for key, value in fields.items()
+            if key not in UNSIGNED
+        }
+
+        return dict(fields, signature_v2=build_signature_v2("webhook", signable, HASH_TOKEN))
+
+    def test_a_whole_invoice_id_is_read_as_an_int(self) -> None:
+        for value in (5, 5.0, "5"):
+            with self.subTest(value=value):
+                event = WEBHOOKS.verify(self.payload(value))
+
+                self.assertEqual(event.invoice_id, 5)
+                self.assertIsInstance(event.invoice_id, int)
+
+    def test_an_invoice_id_that_is_not_a_whole_number_is_refused(self) -> None:
+        for value in (True, False, 5.5, "5x", "", " 5", "5.0"):
+            with self.subTest(value=value):
+                with self.assertRaises(GetpayinSignatureError) as caught:
+                    WEBHOOKS.verify(self.payload(value))
+
+                self.assertIn("whole number", str(caught.exception))
+
+
+class UnencodableTextTest(unittest.TestCase):
+    SURROGATE = "\ud800"
+
+    def test_a_lone_surrogate_in_the_body_or_signature_is_a_mismatch(self) -> None:
+        base = golden_webhook("invoice.paid, message null")
+        cases = {
+            "message": dict(base, message="a" + self.SURROGATE),
+            "signature_v2": dict(base, signature_v2=self.SURROGATE),
+            "version 1 signature": dict(without_v2(base), signature=self.SURROGATE),
+            "version 1 message": dict(without_v2(base), message="a" + self.SURROGATE),
+        }
+
+        for label, payload in cases.items():
+            with self.subTest(label):
+                with self.assertRaises(GetpayinSignatureError):
+                    WEBHOOKS.verify(payload)
+
+                self.assertFalse(WEBHOOKS.is_valid(payload))

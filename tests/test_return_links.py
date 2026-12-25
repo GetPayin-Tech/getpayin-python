@@ -190,6 +190,35 @@ class FrameworkShapeTest(unittest.TestCase):
                 self.assertTrue(valid(shape(repeated)))
 
 
+class UnencodableTextTest(unittest.TestCase):
+    CASE = link_for("redirect, paid, with an external_reference")
+
+    def test_a_lone_surrogate_is_a_mismatch(self) -> None:
+        pairs = urllib.parse.parse_qsl(query_of(self.CASE["url"]), keep_blank_values=True)
+        surrogate = "\ud800"
+
+        def replaced(name: str, value: str) -> list[tuple[str, str]]:
+            return [(key, value if key == name else item) for key, item in pairs]
+
+        cases = {
+            "message": replaced("message", "a" + surrogate),
+            "signature_v2": replaced("signature_v2", surrogate),
+            "external_reference": replaced("external_reference", surrogate),
+        }
+
+        for label, case in cases.items():
+            with self.subTest(label):
+                self.assertFalse(valid(dict(case)))
+
+        version_one = [(key, item) for key, item in pairs if key != "signature_v2"]
+        for label, name in {"signature": "signature", "message": "message"}.items():
+            changed = [(key, surrogate if key == name else item) for key, item in version_one]
+            with self.subTest("version 1 " + label):
+                self.assertFalse(valid(dict(changed), require_signature_v2=False))
+                with self.assertRaises(GetpayinSignatureError):
+                    LINKS.verify(dict(changed), context="redirect", require_signature_v2=False)
+
+
 class QueryParsingTest(unittest.TestCase):
     CASE = link_for("redirect, paid, with an external_reference")
 

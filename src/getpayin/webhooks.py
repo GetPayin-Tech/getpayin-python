@@ -10,6 +10,7 @@ shape the server sends.
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any, Mapping, Union
 
@@ -131,7 +132,12 @@ class Webhooks:
             if not isinstance(provided_v2, str) or provided_v2 == "":
                 raise GetpayinSignatureError("Webhook payload has an empty signature_v2.")
 
-            if not signatures_equal(self._compute_signature_v2(parsed, secret), provided_v2):
+            try:
+                expected = self._compute_signature_v2(parsed, secret)
+            except UnicodeEncodeError as error:
+                raise GetpayinSignatureError() from error
+
+            if not signatures_equal(expected, provided_v2):
                 raise GetpayinSignatureError()
 
             return self._to_event(parsed)
@@ -145,7 +151,12 @@ class Webhooks:
 
         self._assert_version_one_shape(parsed)
 
-        if not signatures_equal(self._compute_signature(parsed, secret), provided):
+        try:
+            expected = self._compute_signature(parsed, secret)
+        except UnicodeEncodeError as error:
+            raise GetpayinSignatureError() from error
+
+        if not signatures_equal(expected, provided):
             raise GetpayinSignatureError()
 
         return self._to_legacy_event(parsed)
@@ -285,7 +296,7 @@ class Webhooks:
             event_triggered_at=payload.get("event_triggered_at"),
             timezone=payload.get("timezone"),
             success=_as_int(payload.get("success")) == 1,
-            invoice_id=payload.get("invoice_id"),
+            invoice_id=_whole_invoice_id(payload.get("invoice_id")),
             invoice_status=payload.get("invoice_status"),
             message=payload.get("message"),
             auth_code=payload.get("auth_code"),
@@ -334,6 +345,27 @@ def _scalar_text(key: str, value: Any) -> str:
         return coerce_to_string(value)
     except GetpayinError as error:
         raise GetpayinSignatureError(f'Webhook field "{key}" is not a scalar value.') from error
+
+
+def _whole_invoice_id(value: Any) -> int:
+    """The invoice id as a whole number, refusing anything that is not one.
+
+    A boolean, a float with a fraction (or a non-finite one) and a string with
+    anything but digits are refused.
+    """
+    if isinstance(value, bool):
+        raise GetpayinSignatureError("Webhook invoice_id is not a whole number.")
+
+    if isinstance(value, int):
+        return value
+
+    if isinstance(value, float) and math.isfinite(value) and value.is_integer():
+        return int(value)
+
+    if isinstance(value, str) and re.fullmatch(r"[0-9]+", value) is not None:
+        return int(value)
+
+    raise GetpayinSignatureError("Webhook invoice_id is not a whole number.")
 
 
 def _as_int(value: Any) -> int:

@@ -39,6 +39,13 @@ def build_signature(ordered_values: Sequence[str], hash_token: str) -> str:
 def signatures_equal(a: str, b: str) -> bool:
     """Constant-time comparison.
 
+    Text that cannot be encoded (a lone surrogate) is never equal to a signature.
+    """
+    try:
+        return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+    except UnicodeEncodeError:
+        return False
+
 
 def escape_signature_value(value: str) -> str:
     """Escape one value for the version 2 signed text.
