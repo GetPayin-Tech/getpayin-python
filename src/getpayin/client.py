@@ -21,7 +21,7 @@ class GetpayinClient:
     * ``invoices`` — create checkouts.
     * ``payments`` — void, refund, settle, reverse authorization, check status.
     * ``vcc`` — server-to-server raw-card charges.
-    * ``cards`` — open a hosted tokenization, charge, and revoke stored cards.
+    * ``cards``: open a hosted tokenization, charge, and revoke stored cards.
     * ``recurring`` — create and manage recurring mandates.
     * ``products`` and ``customers``: saved records, with their statistics.
     * ``webhooks`` — verify inbound webhook signatures.
