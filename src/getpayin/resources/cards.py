@@ -15,7 +15,7 @@ from .._field_orders import (
 from .._sign_request import is_blank
 from .._trim import server_trim
 from .._validation import refuse, refuse_together_with_items, require_present
-from ..errors import GetpayinApiError, GetpayinChargeUnconfirmedError
+from ..errors import GetpayinChargeUnconfirmedError
 from ..types import (
     ChargeTokenAuthenticationRequired,
     ChargeTokenResult,
@@ -192,6 +192,7 @@ class Cards(Resource):
             envelope=True,
             accept_statuses=(202,),
             unknown_outcome=GetpayinChargeUnconfirmedError,
+            confirm_success=True,
         )
 
         if isinstance(answer, dict) and answer.get("status") == "requires_authentication":
@@ -289,12 +290,7 @@ def _to_charge_result(data: Mapping[str, Any]) -> ChargeTokenResult:
 
 
 def _to_authentication_required(answer: Mapping[str, Any]) -> ChargeTokenAuthenticationRequired:
-    data = answer.get("data")
-
-    if not isinstance(data, Mapping):
-        raise GetpayinApiError(
-            "The authentication step came back without its details.", status=202, raw=answer
-        )
+    data = answer["data"]
 
     return ChargeTokenAuthenticationRequired(
         invoice_id=data["invoice_id"],

@@ -65,6 +65,12 @@ _UNKNOWN_OUTCOME_MESSAGES: dict[type[GetpayinApiError], str] = {
     ),
 }
 
+_UNCONFIRMED_MESSAGE = (
+    "The server answered with a success status but did not confirm the charge, so the "
+    "outcome is unknown and the charge may have gone through. Check your records or wait "
+    "for the webhook before you charge again."
+)
+
 #: A key a header can carry unchanged: printable ASCII (0x21 to 0x7E), with
 #: spaces allowed only between visible characters, because a client strips them
 #: from the ends of a header value and the key sent would differ from the key held.
@@ -86,6 +92,7 @@ def execute(
     accept_statuses: Sequence[int] = (),
     unknown_outcome: type[GetpayinApiError] | None = None,
     bare_success: bool = False,
+    confirm_success: bool = False,
 ) -> Any:
     """Run a request and return the ``data`` payload of the success envelope.
 
@@ -108,6 +115,9 @@ def execute(
     ``bare_success=True`` is for a call whose success answer carries no ``data``
     (``{"success": true, "message": ...}``): the whole body is returned, and a body
     that is not a JSON object with ``success`` true is still an error.
+    ``confirm_success=True`` (with ``unknown_outcome``) raises that error, with the
+    real status, for a 2xx answer that holds a ``data`` object but not ``success``
+    true. An accepted status (202) is returned to the caller to read, as before.
     """
     _assert_idempotency_key(idempotency_key)
 
@@ -129,6 +139,7 @@ def execute(
                 accept_statuses=accept_statuses,
                 unknown_outcome=unknown_outcome,
                 bare_success=bare_success,
+                confirm_success=confirm_success,
             )
         except (GetpayinApiError, GetpayinConnectionError) as error:
             if attempt >= max_attempts or not _is_transient(error):
@@ -194,6 +205,7 @@ def _attempt_request(
     accept_statuses: Sequence[int] = (),
     unknown_outcome: type[GetpayinApiError] | None = None,
     bare_success: bool = False,
+    confirm_success: bool = False,
 ) -> Any:
     url = _build_url(config.base_url, path, query)
 
@@ -213,7 +225,7 @@ def _attempt_request(
         raise GetpayinConnectionError(f"Request to {path} failed.", cause=error) from error
 
     return _handle_response(
-        response, path, envelope, accept_statuses, unknown_outcome, bare_success
+        response, path, envelope, accept_statuses, unknown_outcome, bare_success, confirm_success
     )
 
 
@@ -224,6 +236,7 @@ def _handle_response(
     accept_statuses: Sequence[int] = (),
     unknown_outcome: type[GetpayinApiError] | None = None,
     bare_success: bool = False,
+    confirm_success: bool = False,
 ) -> Any:
     parsed = _safe_json_parse(response.text)
     ok = 200 <= response.status < 300
@@ -232,6 +245,16 @@ def _handle_response(
 
     if accepted and _has_data(parsed, strict=True, envelope=False):
         return parsed
+
+    if (
+        ok
+        and confirm_success
+        and unknown_outcome is not None
+        and not accepted
+        and _has_data(parsed, strict=True, envelope=False)
+        and parsed.get("success") is not True
+    ):
+        raise unknown_outcome(_UNCONFIRMED_MESSAGE, status=response.status, raw=parsed)
 
     if ok and bare_success and isinstance(parsed, dict) and parsed.get("success") is True:
         return parsed

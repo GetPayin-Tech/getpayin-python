@@ -183,13 +183,40 @@ class AuthenticationRequiredTest(unittest.TestCase):
 
         self.assertEqual(raised.exception.status, 202)
 
-    def test_a_202_that_names_the_step_without_its_details_is_an_api_error(self) -> None:
+    def test_a_202_that_names_the_step_without_its_details_is_an_unconfirmed_charge(self) -> None:
         broken = HttpResponse(
             status=202, text=json.dumps({"success": False, "status": "requires_authentication"})
         )
 
-        with self.assertRaises(GetpayinApiError):
+        with self.assertRaises(GetpayinChargeUnconfirmedError) as raised:
             _charge(broken, **AUTH)
+
+        self.assertEqual(raised.exception.status, 202)
+
+    def test_a_data_object_without_success_true_is_unconfirmed_with_the_real_status(self) -> None:
+        for status in (200, 201, 202):
+            for envelope in ({"data": PAID}, {"success": False, "data": PAID}):
+                with self.subTest(status=status, envelope=envelope):
+                    answer = HttpResponse(status=status, text=json.dumps(envelope))
+
+                    with self.assertRaises(GetpayinChargeUnconfirmedError) as raised:
+                        _charge(answer)
+
+                    self.assertEqual(raised.exception.status, status)
+                    self.assertEqual(raised.exception.raw, envelope)
+                    self.assertIn("may have gone through", str(raised.exception))
+
+                    if status != 202:
+                        self.assertNotIn("202", str(raised.exception))
+
+    def test_a_data_object_without_success_true_is_never_retried(self) -> None:
+        answer = HttpResponse(status=200, text=json.dumps({"data": PAID}))
+        transport = FakeTransport(answer, ok(PAID))
+
+        with self.assertRaises(GetpayinChargeUnconfirmedError):
+            make_client(transport).cards.charge(**dict(BASE, idempotency_key="key-1"))
+
+        self.assertEqual(len(transport.calls), 1)
 
 
 class ChargeFailureTest(unittest.TestCase):
