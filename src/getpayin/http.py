@@ -17,7 +17,7 @@ import sys
 import urllib.parse
 from email.utils import parsedate_to_datetime
 from time import time
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Mapping, Optional, Sequence
 
 from ._version import __version__
 from .config import HttpResponse, ResolvedConfig
@@ -65,6 +65,7 @@ def execute(
     idempotency_key: Optional[str] = None,
     replay_safe: Optional[bool] = None,
     envelope: bool = False,
+    accept_statuses: Sequence[int] = (),
 ) -> Any:
     """Run a request and return the ``data`` payload of the success envelope.
 
@@ -78,7 +79,10 @@ def execute(
     of a GET or DELETE, which have no body, so those methods carry the token and
     signature there, percent-encoded. ``envelope=True`` returns the whole success
     envelope instead of its ``data``, for answers that carry more beside it (a
-    list's ``meta``).
+    list's ``meta``). ``accept_statuses`` lists HTTP statuses, other than 2xx
+    successes, whose body is an answer and not an error: the call returns the
+    whole body, unparsed into ``data``. A charge that waits for the payer to
+    authenticate answers 202 with ``success: false``.
     """
     _assert_idempotency_key(idempotency_key)
 
@@ -97,6 +101,7 @@ def execute(
                 query=query,
                 idempotency_key=idempotency_key if keyed else None,
                 envelope=envelope,
+                accept_statuses=accept_statuses,
             )
         except (GetpayinApiError, GetpayinConnectionError) as error:
             if attempt >= max_attempts or not _is_transient(error):
@@ -157,6 +162,7 @@ def _attempt_request(
     query: Mapping[str, str] | None,
     idempotency_key: str | None,
     envelope: bool = False,
+    accept_statuses: Sequence[int] = (),
 ) -> Any:
     url = _build_url(config.base_url, path, query)
 
@@ -175,12 +181,20 @@ def _attempt_request(
     except Exception as error:  # noqa: BLE001 - any transport failure is a connection error
         raise GetpayinConnectionError(f"Request to {path} failed.", cause=error) from error
 
-    return _handle_response(response, path, envelope)
+    return _handle_response(response, path, envelope, accept_statuses)
 
 
-def _handle_response(response: HttpResponse, path: str, envelope: bool = False) -> Any:
+def _handle_response(
+    response: HttpResponse,
+    path: str,
+    envelope: bool = False,
+    accept_statuses: Sequence[int] = (),
+) -> Any:
     parsed = _safe_json_parse(response.text)
     ok = 200 <= response.status < 300
+
+    if response.status in accept_statuses and isinstance(parsed, dict):
+        return parsed
 
     if not ok or _is_failure_envelope(parsed):
         raise _to_api_error(

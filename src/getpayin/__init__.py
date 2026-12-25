@@ -47,6 +47,7 @@ from .record_types import (
 )
 from .return_links import VerifiedReturnLink
 from .types import (
+    ChargeTokenAuthenticationRequired,
     ChargeTokenResult,
     CreateInvoiceResult,
     CreateRecurringResult,
@@ -56,6 +57,7 @@ from .types import (
     PaymentResult,
     RefundResult,
     RevokeTokenResult,
+    SetupAuthenticationResult,
     VccChargeResult,
     WebhookEvent,
     WebhookEventType,
@@ -105,6 +107,8 @@ __all__ = [
     "VccChargeResult",
     "CreateTokenizationResult",
     "ChargeTokenResult",
+    "ChargeTokenAuthenticationRequired",
+    "SetupAuthenticationResult",
     "RevokeTokenResult",
     "CreateRecurringResult",
     "MandateStatusResult",

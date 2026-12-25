@@ -47,6 +47,8 @@ __all__ = [
     "VCC_CHARGE",
     "TOKENIZATION_CREATE",
     "CARD_CHARGE",
+    "CARD_AUTHENTICATION_SETUP",
+    "CARD_AUTHENTICATION_COMPLETE",
     "CARD_REVOKE",
     "RECURRING_CREATE",
 ]
@@ -192,26 +194,53 @@ TOKENIZATION_CREATE = EndpointSpec(
     ),
 )
 
+#: Charges a stored card. The fields sign in the documented field order: the billing
+#: block, the per-country state fields right after ``city``, then the payer-device
+#: and 3-D Secure fields, then ``items`` last.
 CARD_CHARGE = EndpointSpec(
     path="/api/v2/integration/tokens/charge",
-    idempotent=True,
     operation="integration.v2.tokens.charge",
+    idempotent=True,
     country_state_block=True,
     country_state_after="city",
-    fields=_f(
-        "card_token",
-        "initiator",
-        "first_name",
-        "last_name",
-        "email",
-        "currency",
-        "price",
-        "product",
-        "reference_number",
-        "country",
-        "address",
-        "city",
+    fields=(
+        *_f(
+            "card_token",
+            "initiator",
+            "first_name",
+            "last_name",
+            "email",
+            "currency",
+            "price",
+            "product",
+            "reference_number",
+            "country",
+            "address",
+            "city",
+            "cvv",
+            "customer_ip",
+            "user_agent",
+            "device_fingerprint_id",
+            "authentication_return_url",
+            "authentication_challenge",
+            "authentication_reference_id",
+        ),
+        FieldSpec("items", items=True),
     ),
+)
+
+#: The first step of a 3-D Secure charge: profile the payer's device. Nothing is charged.
+CARD_AUTHENTICATION_SETUP = EndpointSpec(
+    path="/api/v2/integration/tokens/authentication/setup",
+    operation="integration.v2.tokens.authentication.setup",
+    fields=_f("card_token", "reference"),
+)
+
+#: The last step of a 3-D Secure charge: finish the charge the issuer paused.
+CARD_AUTHENTICATION_COMPLETE = EndpointSpec(
+    path="/api/v2/integration/tokens/authentication/complete",
+    operation="integration.v2.tokens.authentication.complete",
+    fields=_f("card_token", "invoice_id", "authentication_transaction_id"),
 )
 
 CARD_REVOKE = EndpointSpec(

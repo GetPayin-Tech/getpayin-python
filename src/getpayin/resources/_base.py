@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Sequence
 
 from .._field_orders import EndpointSpec
 from .._sign_request import build_signed_body
@@ -29,6 +29,8 @@ class Resource:
         *,
         idempotency_key: Optional[str] = None,
         replay_safe: Optional[bool] = None,
+        envelope: bool = False,
+        accept_statuses: Sequence[int] = (),
     ) -> Any:
         body = build_signed_body(
             spec, params, self._config.public_token, self._config.hash_token
@@ -41,4 +43,6 @@ class Resource:
             body=body,
             idempotency_key=idempotency_key if spec.idempotent else None,
             replay_safe=replay_safe,
+            envelope=envelope,
+            accept_statuses=accept_statuses,
         )

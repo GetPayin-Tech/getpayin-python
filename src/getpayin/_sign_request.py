@@ -49,6 +49,9 @@ def build_signed_body(
     public_token: str,
     hash_token: str,
 ) -> dict[str, Any]:
+    if spec.country_state_block:
+        params = _with_normalized_country(params)
+
     signed_values: list[str] = []
     signed_fields: dict[str, str] = {}
     body: dict[str, Any] = {}
@@ -225,9 +228,24 @@ def _assert_items(value: Any) -> list[dict[str, Any]]:
     return entries
 
 
+def _with_normalized_country(params: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Upper-case the billing country so the United States and Canada are recognized.
+
+    GetPayIn reads the country trimmed and upper-cased, so ``us`` is the United
+    States there. The upper-cased value is the one signed and sent, so GetPayIn
+    rebuilds the same signature and the per-country state fields are signed for
+    ``us`` as they are for ``US``.
+    """
+    country = params.get("country")
+
+    if not isinstance(country, str):
+        return params
+
+    return {**params, "country": ascii_upper(server_trim(country))}
+
+
 def _append_country_state_block(params: Mapping[str, Any], append: _Append) -> None:
     country = params.get("country")
-    country = server_trim(country) if isinstance(country, str) else country
 
     if country == "US":
         append(params.get("us_state"), "us_state", True)

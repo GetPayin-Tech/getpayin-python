@@ -19,6 +19,8 @@ __all__ = [
     "VccChargeResult",
     "CreateTokenizationResult",
     "ChargeTokenResult",
+    "ChargeTokenAuthenticationRequired",
+    "SetupAuthenticationResult",
     "RevokeTokenResult",
     "CreateRecurringResult",
     "MandateStatusResult",
@@ -128,12 +130,49 @@ class CreateTokenizationResult:
 
 @dataclass(frozen=True)
 class ChargeTokenResult:
+    """A charge of a stored card that went through the gateway.
+
+    ``requires_authentication`` is always ``False`` here; it tells this result
+    apart from :class:`ChargeTokenAuthenticationRequired`.
+    """
+
     invoice_id: int
     invoice_number: str
     amount: float
     currency: str
     paid_status: str
     card_token: str
+    requires_authentication: bool = False
+
+
+@dataclass(frozen=True)
+class ChargeTokenAuthenticationRequired:
+    """A charge the issuer holds for the payer to authenticate (HTTP 202).
+
+    Nothing was charged and nothing was declined. Show the payer the issuer's
+    page by posting ``access_token`` to ``step_up_url``; when the payer returns,
+    call ``cards.complete_authentication`` with ``invoice_id`` and
+    ``authentication_transaction_id``. ``requires_authentication`` is always
+    ``True`` here.
+    """
+
+    invoice_id: int
+    card_token: str
+    step_up_url: str
+    access_token: str
+    authentication_transaction_id: str
+    message: str | None = None
+    requires_authentication: bool = True
+
+
+@dataclass(frozen=True)
+class SetupAuthenticationResult:
+    """The device-data collection step of a 3-D Secure charge."""
+
+    card_token: str
+    reference_id: str
+    access_token: str
+    device_data_collection_url: str
 
 
 @dataclass(frozen=True)

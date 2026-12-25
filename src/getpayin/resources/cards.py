@@ -2,15 +2,35 @@
 
 from __future__ import annotations
 
-from typing import Optional, Union
+import re
+from typing import Any, Mapping, Sequence, Union
 
-from .._field_orders import CARD_CHARGE, CARD_REVOKE, TOKENIZATION_CREATE
-from ..types import ChargeTokenResult, CreateTokenizationResult, RevokeTokenResult
+from .._field_orders import (
+    CARD_AUTHENTICATION_COMPLETE,
+    CARD_AUTHENTICATION_SETUP,
+    CARD_CHARGE,
+    CARD_REVOKE,
+    TOKENIZATION_CREATE,
+)
+from .._sign_request import is_blank
+from .._trim import server_trim
+from .._validation import refuse, refuse_together_with_items, require_present
+from ..errors import GetpayinApiError
+from ..types import (
+    ChargeTokenAuthenticationRequired,
+    ChargeTokenResult,
+    CreateTokenizationResult,
+    RevokeTokenResult,
+    SetupAuthenticationResult,
+)
 from ._base import Resource
 
 __all__ = ["Cards"]
 
 Numeric = Union[int, float, str]
+Items = Sequence[Mapping[str, Any]]
+
+_CVV = re.compile(r"[0-9]{3,4}")
 
 
 class Cards(Resource):
@@ -19,13 +39,13 @@ class Cards(Resource):
         *,
         first_name: str,
         last_name: str,
-        email: Optional[str] = None,
-        customer_reference: Optional[str] = None,
-        external_reference: Optional[str] = None,
-        order_title: Optional[str] = None,
-        currency: Optional[str] = None,
-        redirection_url: Optional[str] = None,
-        webhook_url: Optional[str] = None,
+        email: str | None = None,
+        customer_reference: str | None = None,
+        external_reference: str | None = None,
+        order_title: str | None = None,
+        currency: str | None = None,
+        redirection_url: str | None = None,
+        webhook_url: str | None = None,
     ) -> CreateTokenizationResult:
         """Open a hosted card tokenization (``POST /api/v2/integration/tokens/init``).
 
@@ -74,65 +94,235 @@ class Cards(Resource):
         *,
         card_token: str,
         initiator: str,
-        first_name: str,
-        last_name: str,
-        currency: str,
-        price: Numeric,
-        product: str,
-        country: str,
-        address: str,
-        city: str,
-        email: Optional[str] = None,
-        reference_number: Optional[str] = None,
-        us_state: Optional[str] = None,
-        canada_state: Optional[str] = None,
-        postal_code: Optional[str] = None,
-        idempotency_key: Optional[str] = None,
-    ) -> ChargeTokenResult:
+        currency: str | None = None,
+        price: Numeric | None = None,
+        product: str | None = None,
+        items: Items | None = None,
+        first_name: str | None = None,
+        last_name: str | None = None,
+        email: str | None = None,
+        reference_number: str | None = None,
+        country: str | None = None,
+        address: str | None = None,
+        city: str | None = None,
+        us_state: str | None = None,
+        canada_state: str | None = None,
+        postal_code: str | None = None,
+        cvv: str | None = None,
+        customer_ip: str | None = None,
+        user_agent: str | None = None,
+        device_fingerprint_id: str | None = None,
+        authentication_return_url: str | None = None,
+        authentication_reference_id: str | None = None,
+        authentication_challenge: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> ChargeTokenResult | ChargeTokenAuthenticationRequired:
         """Charge a previously vaulted card (``POST /api/v2/integration/tokens/charge``).
 
-        ``initiator`` is ``"merchant"`` or ``"customer"``.
+        ``initiator`` is ``"merchant"`` or ``"customer"``. The cardholder name
+        and the billing address are optional. Pass ``items`` (saved products,
+        each ``{"product_id": ..., "quantity": ...}``) to charge them instead of
+        ``price`` and ``product``; ``currency`` then becomes optional. Pass
+        ``cvv``, ``customer_ip``, ``user_agent`` and ``device_fingerprint_id`` when
+        the payer is present, for the gateway's checks. For ``country="US"`` pass
+        ``us_state`` and ``postal_code``; for ``"CA"`` pass ``canada_state`` and
+        ``postal_code``.
 
-        A declined charge raises :class:`~getpayin.GetpayinApiError` with status
-        422 and the gateway's reason in ``message``. A repeated charge can raise
-        :class:`~getpayin.GetpayinChargeAlreadySubmittedError`: the first attempt
-        was recorded and its outcome is unknown, so check your records or the
-        webhook before you charge again. The SDK never retries a charge without
-        an ``idempotency_key``, and never retries that answer.
+        To ask for 3-D Secure, run the flow below. A charge that sends no
+        authentication fields never resolves to an authentication step.
+
+        1. Call :meth:`setup_authentication`, and load its
+           ``device_data_collection_url`` in the payer's browser with its
+           ``access_token``.
+        2. Call ``charge`` with ``authentication_reference_id`` set to the
+           ``reference_id`` and ``authentication_return_url`` set to where the
+           issuer returns the payer. ``authentication_challenge`` is
+           ``"preference"`` or ``"mandate"``.
+        3. If the answer is a :class:`~getpayin.ChargeTokenAuthenticationRequired`
+           (``requires_authentication`` is ``True``), show the payer the issuer's
+           page: post ``access_token`` to ``step_up_url``. Nothing was charged and
+           nothing was declined. This answer is returned, not raised.
+        4. When the payer returns, call :meth:`complete_authentication` with the
+           ``invoice_id`` and ``authentication_transaction_id`` of that answer.
+
+        A declined charge, including a failed authentication, raises
+        :class:`~getpayin.GetpayinApiError` with status 422 and the gateway's
+        reason in ``message`` (``raw["reason_code"]`` has its code). It has no
+        invoice id; do not retry it as if it were a transient failure. A repeated
+        charge can raise :class:`~getpayin.GetpayinChargeAlreadySubmittedError`:
+        the first attempt was recorded and its outcome is unknown, so check your
+        records or the webhook before you charge again. The SDK never retries a
+        charge without an ``idempotency_key``, and never retries that answer.
+        """
+        params = {
+            "card_token": card_token,
+            "initiator": initiator,
+            "first_name": first_name,
+            "last_name": last_name,
+            "email": email,
+            "currency": currency,
+            "price": price,
+            "product": product,
+            "reference_number": reference_number,
+            "country": country,
+            "address": address,
+            "city": city,
+            "us_state": us_state,
+            "canada_state": canada_state,
+            "postal_code": postal_code,
+            "cvv": cvv,
+            "customer_ip": customer_ip,
+            "user_agent": user_agent,
+            "device_fingerprint_id": device_fingerprint_id,
+            "authentication_return_url": authentication_return_url,
+            "authentication_challenge": authentication_challenge,
+            "authentication_reference_id": authentication_reference_id,
+            "items": items,
+        }
+
+        _assert_charge_params(params)
+
+        answer = self._post(
+            CARD_CHARGE,
+            params,
+            idempotency_key=idempotency_key,
+            envelope=True,
+            accept_statuses=(202,),
+        )
+
+        if isinstance(answer, dict) and answer.get("status") == "requires_authentication":
+            return _to_authentication_required(answer)
+
+        data = answer.get("data") if isinstance(answer, dict) else None
+
+        if not isinstance(answer, dict) or answer.get("success") is not True or data is None:
+            message = answer.get("message") if isinstance(answer, dict) else None
+
+            raise GetpayinApiError(
+                message or "The charge did not complete and did not ask for authentication.",
+                status=202,
+                raw=answer,
+            )
+
+        return _to_charge_result(data)
+
+    def setup_authentication(
+        self, *, card_token: str, reference: str | None = None
+    ) -> SetupAuthenticationResult:
+        """Begin 3-D Secure on a saved card.
+
+        ``POST /api/v2/integration/tokens/authentication/setup``. Nothing is
+        charged. Load the returned ``device_data_collection_url`` in the payer's
+        browser with the ``access_token``, then pass ``reference_id`` as
+        ``authentication_reference_id`` to :meth:`charge`. The call carries no
+        idempotency key and the SDK does not retry it.
         """
         data = self._post(
-            CARD_CHARGE,
-            {
-                "card_token": card_token,
-                "initiator": initiator,
-                "first_name": first_name,
-                "last_name": last_name,
-                "email": email,
-                "currency": currency,
-                "price": price,
-                "product": product,
-                "reference_number": reference_number,
-                "country": country,
-                "address": address,
-                "city": city,
-                "us_state": us_state,
-                "canada_state": canada_state,
-                "postal_code": postal_code,
-            },
-            idempotency_key=idempotency_key,
+            CARD_AUTHENTICATION_SETUP, {"card_token": card_token, "reference": reference}
         )
 
-        return ChargeTokenResult(
-            invoice_id=data["invoice_id"],
-            invoice_number=data["invoice_number"],
-            amount=data["amount"],
-            currency=data["currency"],
-            paid_status=data["paid_status"],
+        return SetupAuthenticationResult(
             card_token=data["card_token"],
+            reference_id=data["reference_id"],
+            access_token=data["access_token"],
+            device_data_collection_url=data["device_data_collection_url"],
         )
+
+    def complete_authentication(
+        self,
+        *,
+        card_token: str,
+        invoice_id: Numeric,
+        authentication_transaction_id: str,
+    ) -> ChargeTokenResult:
+        """Finish a charge the issuer paused for the payer.
+
+        ``POST /api/v2/integration/tokens/authentication/complete``. Pass the
+        ``invoice_id`` and ``authentication_transaction_id`` from the
+        :class:`~getpayin.ChargeTokenAuthenticationRequired` answer once the payer
+        is back. A failed authentication raises :class:`~getpayin.GetpayinApiError`
+        with status 422. The call carries no idempotency key and the SDK does not
+        retry it.
+        """
+        data = self._post(
+            CARD_AUTHENTICATION_COMPLETE,
+            {
+                "card_token": card_token,
+                "invoice_id": invoice_id,
+                "authentication_transaction_id": authentication_transaction_id,
+            },
+        )
+
+        return _to_charge_result(data)
 
     def revoke(self, *, card_token: str) -> RevokeTokenResult:
         """Revoke a vaulted card token (``POST /api/v2/integration/tokens/revoke``)."""
         data = self._post(CARD_REVOKE, {"card_token": card_token})
 
         return RevokeTokenResult(message=data.get("message") or "Token revoked.")
+
+
+def _to_charge_result(data: Mapping[str, Any]) -> ChargeTokenResult:
+    return ChargeTokenResult(
+        invoice_id=data["invoice_id"],
+        invoice_number=data["invoice_number"],
+        amount=data["amount"],
+        currency=data["currency"],
+        paid_status=data["paid_status"],
+        card_token=data["card_token"],
+    )
+
+
+def _to_authentication_required(answer: Mapping[str, Any]) -> ChargeTokenAuthenticationRequired:
+    data = answer.get("data")
+
+    if not isinstance(data, Mapping):
+        raise GetpayinApiError(
+            "The authentication step came back without its details.", status=202, raw=answer
+        )
+
+    return ChargeTokenAuthenticationRequired(
+        invoice_id=data["invoice_id"],
+        card_token=data["card_token"],
+        step_up_url=data["step_up_url"],
+        access_token=data["access_token"],
+        authentication_transaction_id=data["authentication_transaction_id"],
+        message=answer.get("message"),
+    )
+
+
+def _assert_charge_params(params: dict[str, Any]) -> None:
+    """Refuse a charge the server would answer with a 422, naming the SDK field that is wrong.
+
+    The price, product and currency a charge needs without ``items`` and refuses
+    with them, the two 3-D Secure fields that go together, a challenge that is
+    not one of the two the server knows, and a security code that is not 3 or 4
+    digits (the message never repeats the code).
+    """
+    if params["items"] is not None:
+        refuse_together_with_items(params, ("price", "product"))
+    else:
+        require_present(params, ("currency", "price", "product"), "unless you pass `items`")
+
+    return_url = params["authentication_return_url"]
+    reference = params["authentication_reference_id"]
+
+    if is_blank(return_url) != is_blank(reference):
+        refuse(
+            "`authentication_return_url` and `authentication_reference_id` go together. "
+            "Call `cards.setup_authentication` first for the reference id.",
+            "authentication_reference_id" if is_blank(reference) else "authentication_return_url",
+        )
+
+    challenge = params["authentication_challenge"]
+
+    if challenge is not None and challenge not in ("preference", "mandate"):
+        refuse(
+            '`authentication_challenge` must be "preference" or "mandate".',
+            "authentication_challenge",
+        )
+
+    cvv = params["cvv"]
+
+    if not is_blank(cvv) and _CVV.fullmatch(server_trim(str(cvv))) is None:
+        refuse("`cvv` must be 3 or 4 digits.", "cvv")
