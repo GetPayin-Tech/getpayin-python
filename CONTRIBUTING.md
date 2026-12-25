@@ -76,7 +76,7 @@ Version 1 signs a fixed sequence, so `_MANDATE_SIGNED` and `_TOKENIZATION_SIGNED
 must match which fields GetPayIn signs, and because presence is detected with
 `in payload`, it is a strict either/or:
 
-| Server behaviour                     | Version 1 block list    | Version 2           |
+| GetPayIn behavior                    | Version 1 block list    | Version 2           |
 | ------------------------------------ | ----------------------- | ------------------- |
 | Signs the field                      | **must** list it        | **must not** be in `_UNSIGNED` |
 | Sends it unsigned                    | **must not** list it    | **must** be in `_UNSIGNED`     |
