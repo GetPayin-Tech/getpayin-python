@@ -310,13 +310,10 @@ def _pairs(link: ReturnLinkInput) -> list[tuple[str, str]]:
         return _query_pairs(link.query)
 
     if isinstance(link, bytes):
-        return _query_pairs(link.decode("latin-1"))
+        return _text_pairs(link.decode("latin-1"))
 
     if isinstance(link, str):
-        without_fragment = link.split("#", 1)[0]
-        query = without_fragment.split("?", 1)[1] if "?" in without_fragment else without_fragment
-
-        return _query_pairs(query)
+        return _text_pairs(link)
 
     if isinstance(link, Mapping):
         return _mapping_pairs(link)
@@ -324,10 +321,33 @@ def _pairs(link: ReturnLinkInput) -> list[tuple[str, str]]:
     raise GetpayinSignatureError("Return link is not a string, bytes or a mapping of parameters.")
 
 
+def _text_pairs(text: str) -> list[tuple[str, str]]:
+    """The pairs of a link given as text.
+
+    A URL (it contains ``://``) or a path (it starts with ``/``) is cut at its
+    first ``?`` and the query is what follows. Anything else is a bare query
+    string and is read whole, so a ``?`` inside it is not mistaken for the start
+    of one.
+    """
+    is_address = "://" in text or text.startswith("/")
+
+    if not is_address:
+        return _query_pairs(text)
+
+    without_fragment = text.split("#", 1)[0]
+
+    return _query_pairs(without_fragment.partition("?")[2])
+
+
 def _query_pairs(query: str) -> list[tuple[str, str]]:
-    """Split a query string on ``&`` only and decode each part like ``parse_qsl``."""
-    if ";" in query:
-        raise GetpayinSignatureError('Return link query contains a ";".')
+    """Split a query string on ``&`` only and decode each part like ``parse_qsl``.
+
+    A raw ``;``, ``?`` or ``#`` is refused: the server percent-encodes all three
+    in a value it writes, and frameworks disagree on how to read them raw.
+    """
+    for character in ";?#":
+        if character in query:
+            raise GetpayinSignatureError(f'Return link query contains a "{character}".')
 
     pairs: list[tuple[str, str]] = []
 

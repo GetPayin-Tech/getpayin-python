@@ -187,6 +187,31 @@ class QueryParsingTest(unittest.TestCase):
     def test_an_encoded_semicolon_is_an_ordinary_character(self) -> None:
         self.assertTrue(valid(self.CASE["url"] + "&note=a%3Bb"))
 
+    def test_a_bare_query_holding_a_raw_question_mark_or_hash_is_refused(self) -> None:
+        query = query_of(self.CASE["url"])
+
+        for label, link in {
+            "a question mark in a value": "note=a?b&" + query,
+            "a question mark in a name": "a?b=1&" + query,
+            "a hash in a value": "note=a#b&" + query,
+            "a hash in the middle": query + "#" + query,
+            "the same as bytes": ("note=a?b&" + query).encode("ascii"),
+        }.items():
+            with self.subTest(label):
+                self.assertFalse(valid(link))
+
+    def test_an_encoded_question_mark_and_hash_are_ordinary_characters(self) -> None:
+        query = query_of(self.CASE["url"])
+
+        self.assertTrue(valid("note=a%3Fb%23c&" + query))
+
+    def test_only_a_url_or_a_path_is_cut_at_its_question_mark(self) -> None:
+        url = self.CASE["url"]
+        path = "/return?" + query_of(url)
+
+        self.assertTrue(valid(url))
+        self.assertTrue(valid(path))
+
     def test_the_fragment_is_never_read(self) -> None:
         url = self.CASE["url"]
 
