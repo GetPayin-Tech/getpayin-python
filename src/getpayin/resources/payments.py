@@ -49,12 +49,16 @@ class Payments(Resource):
         Pass ``idempotency_key`` to make retries safe: the API honors it here, and
         the same key with different terms is refused with 409. ``refund_amount``
         is returned as the server sends it, in major units (``10.5`` for a
-        refund of ``"10.50"``), and is never rounded or cut.
+        refund of ``"10.50"``), and is never rounded or cut. A 2xx answer whose
+        body is not a JSON object holding a ``data`` object raises
+        :class:`~getpayin.GetpayinOutcomeUnknownError`: the refund may have gone
+        through, so call :meth:`check_status` before you refund again.
         """
         data = self._post(
             PAYMENT_REFUND,
             {"invoice_id": invoice_id, "amount": amount},
             idempotency_key=idempotency_key,
+            unknown_outcome=GetpayinOutcomeUnknownError,
         )
 
         return RefundResult(
@@ -101,7 +105,8 @@ class Payments(Resource):
         """Query the current gateway status of an invoice.
 
         ``POST /api/integration/check-status``. A pure read despite being a POST,
-        so it is retried on transient failures.
+        so it is retried on transient failures. A 2xx answer without a ``data``
+        object raises :class:`~getpayin.GetpayinApiError` with the real status.
         """
         return _payment(
             self._post(PAYMENT_CHECK_STATUS, {"invoice_id": invoice_id}, replay_safe=True)

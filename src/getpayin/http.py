@@ -48,17 +48,18 @@ _CHARGE_ALREADY_SUBMITTED_MESSAGE = (
     "This charge was already submitted with the same idempotency key."
 )
 
-#: The message for a success status whose body is not a JSON object, by the
-#: error that carries it. The answer cannot be read, so the call may have taken
-#: effect. The error keeps the real status, and the call is never retried.
+#: The message for a success status whose body is not a JSON object holding a
+#: ``data`` object, by the error that carries it. The answer cannot be read, so
+#: the call may have taken effect. The error keeps the real status, and the call
+#: is never retried.
 _UNKNOWN_OUTCOME_MESSAGES: dict[type[GetpayinApiError], str] = {
     GetpayinChargeUnconfirmedError: (
-        "The server answered with a success status but a body that is not JSON, so the "
+        "The server answered with a success status but a body without the expected data, so the "
         "outcome is unknown and the charge may have gone through. Check your records or "
         "wait for the webhook before you charge again."
     ),
     GetpayinOutcomeUnknownError: (
-        "The server answered with a success status but a body that is not JSON, so the "
+        "The server answered with a success status but a body without the expected data, so the "
         "outcome is unknown and the operation may have taken effect. Check the payment "
         "status or wait for the webhook before you try again."
     ),
@@ -155,6 +156,8 @@ def _assert_idempotency_key(key: str | None) -> None:
 
 
 def _is_transient(error: Exception) -> bool:
+    if isinstance(error, GetpayinOutcomeUnknownError):
+        return False
     if isinstance(error, GetpayinConnectionError):
         return True
     if isinstance(error, GetpayinApiError):
@@ -216,13 +219,16 @@ def _handle_response(
     parsed = _safe_json_parse(response.text)
     ok = 200 <= response.status < 300
 
-    if response.status in accept_statuses and isinstance(parsed, dict):
+    accepted = response.status in accept_statuses
+
+    if accepted and _has_data(parsed, strict=True, envelope=False):
         return parsed
 
-    if ok and unknown_outcome is not None and not isinstance(parsed, dict):
-        raise unknown_outcome(
-            _UNKNOWN_OUTCOME_MESSAGES[unknown_outcome], status=response.status, raw=parsed
-        )
+    if ok and not _has_data(
+        parsed, strict=unknown_outcome is not None, envelope=envelope
+    ):
+        if accepted or not _is_failure_envelope(parsed):
+            raise _unreadable_success(response, parsed, unknown_outcome)
 
     if not ok or _is_failure_envelope(parsed):
         raise _to_api_error(
@@ -239,6 +245,46 @@ def _handle_response(
         return parsed["data"]
 
     return parsed
+
+
+def _has_data(parsed: Any, *, strict: bool, envelope: bool) -> bool:
+    """Whether a success body is a JSON object holding the ``data`` the call needs.
+
+    ``strict`` is a call that may move money: its ``data`` must be an object. A
+    read of one record needs an object too. A list read (``envelope``) needs the
+    ``data`` list and the ``meta`` object that goes with it.
+    """
+    if not isinstance(parsed, dict):
+        return False
+
+    data = parsed.get("data")
+
+    if envelope and not strict:
+        return isinstance(data, list) and isinstance(parsed.get("meta"), dict)
+
+    return isinstance(data, dict)
+
+
+def _unreadable_success(
+    response: HttpResponse, parsed: Any, unknown_outcome: type[GetpayinApiError] | None
+) -> GetpayinApiError:
+    """The error for a 2xx answer that does not hold the data the call needs.
+
+    A call that may have moved money names an unknown-outcome error, with the real
+    status. A read gets a plain :class:`GetpayinApiError`.
+    """
+    raw = parsed if parsed is not None else response.text
+
+    if unknown_outcome is None:
+        return GetpayinApiError(
+            "The server answered with a success status but a body without the expected data.",
+            status=response.status,
+            raw=raw,
+        )
+
+    return unknown_outcome(
+        _UNKNOWN_OUTCOME_MESSAGES[unknown_outcome], status=response.status, raw=raw
+    )
 
 
 def _build_url(base_url: str, path: str, query: Optional[Mapping[str, str]]) -> str:

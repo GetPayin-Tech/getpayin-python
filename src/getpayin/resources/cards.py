@@ -197,16 +197,16 @@ class Cards(Resource):
         if isinstance(answer, dict) and answer.get("status") == "requires_authentication":
             return _to_authentication_required(answer)
 
-        data = answer.get("data") if isinstance(answer, dict) else None
-
-        if not isinstance(answer, dict) or answer.get("success") is not True or data is None:
-            message = answer.get("message") if isinstance(answer, dict) else None
-
-            raise GetpayinApiError(
-                message or "The charge did not complete and did not ask for authentication.",
+        if answer.get("success") is not True:
+            raise GetpayinChargeUnconfirmedError(
+                "The server answered 202 without asking for authentication, so the outcome is "
+                "unknown and the charge may have gone through. Check your records or wait for "
+                "the webhook before you charge again.",
                 status=202,
                 raw=answer,
             )
+
+        data = answer["data"]
 
         return _to_charge_result(data)
 

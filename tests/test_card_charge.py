@@ -13,6 +13,7 @@ from getpayin import (
     ChargeTokenResult,
     GetpayinApiError,
     GetpayinChargeAlreadySubmittedError,
+    GetpayinChargeUnconfirmedError,
     GetpayinIdempotencyKeyError,
     GetpayinValidationError,
 )
@@ -172,16 +173,15 @@ class AuthenticationRequiredTest(unittest.TestCase):
                     self.assertIn("may have gone through", str(raised.exception))
                     self.assertEqual(len(transport.calls), 1)
 
-    def test_a_202_that_names_no_step_is_an_api_error(self) -> None:
+    def test_a_202_that_names_no_step_is_unconfirmed(self) -> None:
         odd = HttpResponse(
             status=202, text=json.dumps({"success": False, "message": "Something else."})
         )
 
-        with self.assertRaises(GetpayinApiError) as raised:
+        with self.assertRaises(GetpayinChargeUnconfirmedError) as raised:
             _charge(odd, **AUTH)
 
         self.assertEqual(raised.exception.status, 202)
-        self.assertEqual(raised.exception.message, "Something else.")
 
     def test_a_202_that_names_the_step_without_its_details_is_an_api_error(self) -> None:
         broken = HttpResponse(
