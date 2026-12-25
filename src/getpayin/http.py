@@ -4,12 +4,15 @@ Retries transient failures (429, 5xx, connection errors, timeouts) with
 exponential backoff and full jitter, honoring ``Retry-After`` when the server
 sends it. A request is only ever replayed when doing so cannot double-charge:
 GETs, requests carrying an ``Idempotency-Key``, and calls explicitly flagged
-``replay_safe``. A bare ``vcc.charge`` or ``cards.charge`` is NEVER retried.
+``replay_safe``. A bare ``vcc.charge`` or ``cards.charge`` is NEVER retried. The
+resources pass a key only to endpoints that honor it; settle, void and reverse
+never carry one, so they are never replayed.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import urllib.parse
 from email.utils import parsedate_to_datetime
@@ -18,11 +21,36 @@ from typing import Any, Dict, Mapping, Optional
 
 from ._version import __version__
 from .config import HttpResponse, ResolvedConfig
-from .errors import GetpayinApiError, GetpayinConnectionError
+from .errors import (
+    GetpayinApiError,
+    GetpayinChargeAlreadySubmittedError,
+    GetpayinChargeUnconfirmedError,
+    GetpayinConflictError,
+    GetpayinConnectionError,
+    GetpayinIdempotencyKeyError,
+    GetpayinNotFoundError,
+    GetpayinValidationError,
+)
 
-__all__ = ["execute", "USER_AGENT"]
+__all__ = ["execute", "USER_AGENT", "MAX_IDEMPOTENCY_KEY_LENGTH"]
 
 _RETRY_MAX_DELAY_SECONDS = 8.0
+
+#: The longest ``Idempotency-Key`` the API accepts, counted in characters.
+MAX_IDEMPOTENCY_KEY_LENGTH = 64
+
+#: The sentence GetPayIn gives when
+#: a charge repeats an idempotency key whose first attempt was recorded without a
+#: paid result. GetPayIn always sends this sentence in English, whatever the
+#: request language.
+_CHARGE_ALREADY_SUBMITTED_MESSAGE = (
+    "This charge was already submitted with the same idempotency key."
+)
+
+#: A key a header can carry unchanged: printable ASCII (0x21 to 0x7E), with
+#: spaces allowed only between visible characters, because a client strips them
+#: from the ends of a header value and the key sent would differ from the key held.
+_IDEMPOTENCY_KEY = re.compile(r"[\x21-\x7E](?:[\x20-\x7E]*[\x21-\x7E])?")
 
 USER_AGENT = f"getpayin-python/{__version__} python/{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
 
@@ -37,10 +65,18 @@ def execute(
     idempotency_key: Optional[str] = None,
     replay_safe: Optional[bool] = None,
 ) -> Any:
-    """Run a request and return the ``data`` payload of the success envelope."""
-    replayable = replay_safe if replay_safe is not None else (
-        method == "GET" or idempotency_key is not None
-    )
+    """Run a request and return the ``data`` payload of the success envelope.
+
+    Raises :class:`GetpayinApiError` (or one of its subclasses) for a non-success
+    response and :class:`GetpayinConnectionError` when the request never produced
+    an HTTP response. A blank ``idempotency_key`` is no key: it is not sent and
+    does not make the request retryable. A key the server would refuse is
+    refused here with :class:`GetpayinValidationError`, before anything is sent.
+    """
+    _assert_idempotency_key(idempotency_key)
+
+    keyed = _has_idempotency_key(idempotency_key)
+    replayable = replay_safe if replay_safe is not None else (method == "GET" or keyed)
     max_attempts = config.max_retries + 1 if replayable else 1
 
     attempt = 1
@@ -52,13 +88,36 @@ def execute(
                 path=path,
                 body=body,
                 query=query,
-                idempotency_key=idempotency_key,
+                idempotency_key=idempotency_key if keyed else None,
             )
         except (GetpayinApiError, GetpayinConnectionError) as error:
             if attempt >= max_attempts or not _is_transient(error):
                 raise
             config.sleep(_backoff_seconds(config, error, attempt))
             attempt += 1
+
+
+def _has_idempotency_key(key: str | None) -> bool:
+    """Whether the request carries a usable key. The server treats a blank one as none."""
+    return key is not None and key.strip() != ""
+
+
+def _assert_idempotency_key(key: str | None) -> None:
+    if key is None or (isinstance(key, str) and key.strip() == ""):
+        return
+
+    if not isinstance(key, str) or _IDEMPOTENCY_KEY.fullmatch(key) is None:
+        raise GetpayinValidationError(
+            "The idempotency key must be printable ASCII, with no space or control character "
+            "at either end.",
+            "idempotency_key",
+        )
+
+    if len(key) > MAX_IDEMPOTENCY_KEY_LENGTH:
+        raise GetpayinValidationError(
+            f"The idempotency key must not exceed {MAX_IDEMPOTENCY_KEY_LENGTH} characters.",
+            "idempotency_key",
+        )
 
 
 def _is_transient(error: Exception) -> bool:
@@ -152,7 +211,7 @@ def _to_api_error(
     status: int,
     parsed: Any,
     raw_text: str,
-    retry_after_seconds: Optional[float],
+    retry_after_seconds: float | None,
 ) -> GetpayinApiError:
     envelope = parsed if isinstance(parsed, dict) else {}
     nested = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
@@ -160,14 +219,44 @@ def _to_api_error(
         f"GetPayIn API request failed with status {status}."
     )
     errors = envelope.get("errors") if isinstance(envelope.get("errors"), dict) else None
+    params: dict[str, Any] = {
+        "status": status,
+        "errors": errors,
+        "raw": parsed if parsed is not None else raw_text,
+        "retry_after_seconds": retry_after_seconds,
+    }
 
-    return GetpayinApiError(
-        message,
-        status=status,
-        errors=errors,
-        raw=parsed if parsed is not None else raw_text,
-        retry_after_seconds=retry_after_seconds,
-    )
+    if status == 404:
+        return GetpayinNotFoundError(message, **params)
+
+    if status == 409:
+        return GetpayinConflictError(message, **params)
+
+    if status == 422 and envelope.get("unconfirmed") is True:
+        return GetpayinChargeUnconfirmedError(message, **params)
+
+    key_reason = _first_error_of(errors, "idempotency_key") if status == 422 else None
+
+    if key_reason is not None:
+        return GetpayinIdempotencyKeyError(key_reason, **params)
+
+    if status == 422 and message == _CHARGE_ALREADY_SUBMITTED_MESSAGE and not errors:
+        return GetpayinChargeAlreadySubmittedError(message, **params)
+
+    return GetpayinApiError(message, **params)
+
+
+def _first_error_of(errors: Mapping[str, Any] | None, field: str) -> str | None:
+    """The first message the server gave for one field, or ``None`` when it gave none."""
+    value = errors.get(field) if errors is not None else None
+
+    if isinstance(value, str) and value.strip() != "":
+        return value
+
+    if isinstance(value, list):
+        return _first_string(*value)
+
+    return None
 
 
 def _first_string(*values: Any) -> Optional[str]:

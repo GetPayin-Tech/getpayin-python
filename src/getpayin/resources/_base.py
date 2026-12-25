@@ -13,6 +13,12 @@ __all__ = ["Resource"]
 
 
 class Resource:
+    """Base of the resources that post a signed body.
+
+    A key is sent, and makes the call retryable, only on an endpoint that honors
+    it (``EndpointSpec.idempotent``); on any other it is dropped here.
+    """
+
     def __init__(self, config: ResolvedConfig) -> None:
         self._config = config
 
@@ -33,6 +39,6 @@ class Resource:
             method="POST",
             path=spec.path,
             body=body,
-            idempotency_key=idempotency_key,
+            idempotency_key=idempotency_key if spec.idempotent else None,
             replay_safe=replay_safe,
         )

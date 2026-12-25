@@ -13,9 +13,14 @@ from .client import GetpayinClient
 from .config import HttpResponse, Transport
 from .errors import (
     GetpayinApiError,
+    GetpayinChargeAlreadySubmittedError,
+    GetpayinChargeUnconfirmedError,
     GetpayinConfigError,
+    GetpayinConflictError,
     GetpayinConnectionError,
     GetpayinError,
+    GetpayinIdempotencyKeyError,
+    GetpayinNotFoundError,
     GetpayinSignatureError,
     GetpayinValidationError,
 )
@@ -43,6 +48,11 @@ __all__ = [
     "GetpayinError",
     "GetpayinConfigError",
     "GetpayinApiError",
+    "GetpayinNotFoundError",
+    "GetpayinConflictError",
+    "GetpayinIdempotencyKeyError",
+    "GetpayinChargeAlreadySubmittedError",
+    "GetpayinChargeUnconfirmedError",
     "GetpayinSignatureError",
     "GetpayinConnectionError",
     "GetpayinValidationError",

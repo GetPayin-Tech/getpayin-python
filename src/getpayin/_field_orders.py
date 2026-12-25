@@ -15,6 +15,10 @@ Rules encoded here, mirroring the server:
 * ``country_state_block`` adds the per-country state fields right after the field
   named by ``country_state_after`` (or after the last field when none is named):
   US -> ``us_state``, ``postal_code``; CA -> ``canada_state``, ``postal_code``.
+* ``idempotent`` marks an endpoint that honors the ``Idempotency-Key`` header.
+  Only on those does a key make a request safe to retry, and only those are sent
+  the key: the API does not read it on settle, void and reverse, so a replay of one
+  of those after a lost answer could act twice.
 * ``operation`` is the route name the server gives the endpoint. Version 2
   signatures are bound to it, so a signature made for one endpoint never
   verifies on another.
@@ -68,6 +72,7 @@ class EndpointSpec:
     fields: tuple[FieldSpec, ...]
     country_state_block: bool = field(default=False)
     country_state_after: str | None = None
+    idempotent: bool = False
 
 
 def _f(*names: str) -> tuple[FieldSpec, ...]:
@@ -76,6 +81,7 @@ def _f(*names: str) -> tuple[FieldSpec, ...]:
 
 INVOICE_CREATE = EndpointSpec(
     path="/api/v2/integration/init",
+    idempotent=True,
     operation="integration.v2.init",
     fields=(
         *_f(
@@ -108,6 +114,7 @@ PAYMENT_VOID = EndpointSpec(
 
 PAYMENT_REFUND = EndpointSpec(
     path="/api/integration/refund",
+    idempotent=True,
     operation="integration.refund",
     fields=(_INVOICE_ID, FieldSpec("amount")),
 )
@@ -132,6 +139,7 @@ PAYMENT_CHECK_STATUS = EndpointSpec(
 
 VCC_CHARGE = EndpointSpec(
     path="/api/v2/integration/vcc/charge",
+    idempotent=True,
     operation="integration.v2.vcc.charge",
     country_state_block=True,
     country_state_after="city",
@@ -177,6 +185,7 @@ TOKENIZATION_CREATE = EndpointSpec(
 
 CARD_CHARGE = EndpointSpec(
     path="/api/v2/integration/tokens/charge",
+    idempotent=True,
     operation="integration.v2.tokens.charge",
     country_state_block=True,
     country_state_after="city",
@@ -204,6 +213,7 @@ CARD_REVOKE = EndpointSpec(
 
 RECURRING_CREATE = EndpointSpec(
     path="/api/v2/integration/recurring/init",
+    idempotent=True,
     operation="integration.v2.recurring.init",
     fields=_f(
         "first_name",

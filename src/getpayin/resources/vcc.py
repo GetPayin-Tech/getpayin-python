@@ -43,6 +43,20 @@ class Vcc(Resource):
         hosted checkout or card tokens where possible. For ``country="US"`` pass
         ``us_state`` + ``postal_code``; for ``"CA"`` pass ``canada_state`` +
         ``postal_code``.
+
+        A declined card raises :class:`~getpayin.GetpayinApiError` (status 422)
+        carrying the gateway's reason. Treat a decline as an answer, not a failed
+        attempt: retrying under a fresh ``idempotency_key`` asks the issuer the
+        same question again and opens another invoice. Reuse the same
+        ``idempotency_key`` to replay an earlier outcome rather than charge twice.
+
+        Not every 422 is a decline. When the bank never answered, or an earlier
+        attempt for the same card and amount is still unanswered, the call raises
+        :class:`~getpayin.GetpayinChargeUnconfirmedError`: the card may already be
+        charged, so check your records or wait for the webhook before you charge
+        again. A repeated charge can also raise
+        :class:`~getpayin.GetpayinChargeAlreadySubmittedError`. Neither is ever
+        retried by the SDK.
         """
         data = self._post(
             VCC_CHARGE,

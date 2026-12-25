@@ -13,6 +13,11 @@ __all__ = [
     "GetpayinError",
     "GetpayinConfigError",
     "GetpayinApiError",
+    "GetpayinNotFoundError",
+    "GetpayinConflictError",
+    "GetpayinIdempotencyKeyError",
+    "GetpayinChargeAlreadySubmittedError",
+    "GetpayinChargeUnconfirmedError",
     "GetpayinSignatureError",
     "GetpayinConnectionError",
     "GetpayinValidationError",
@@ -44,9 +49,14 @@ class GetpayinApiError(GetpayinError):
     ``errors`` mapping, and the ``raw`` response body (parsed, or the raw text if
     it was not valid JSON) for inspection.
 
-    Use :attr:`is_idempotency_conflict` (409), :attr:`is_rate_limited` (429), and
-    :attr:`is_forbidden` (403 — e.g. card tokenization or recurring payments not
-    enabled for the account) to branch on the common cases.
+    Use :attr:`is_idempotency_conflict` (409), :attr:`is_not_found` (404),
+    :attr:`is_idempotency_key_rejected` (422 under ``idempotency_key``),
+    :attr:`is_rate_limited` (429) and :attr:`is_forbidden` (403, for example card
+    tokenization or recurring payments not enabled for the account) to branch on
+    the common cases without matching on status codes. Those statuses are also
+    raised as :class:`GetpayinNotFoundError`, :class:`GetpayinConflictError` and
+    :class:`GetpayinIdempotencyKeyError`, which are still ``GetpayinApiError``
+    instances; ``message`` always carries GetPayIn's own explanation.
     """
 
     def __init__(
@@ -70,8 +80,28 @@ class GetpayinApiError(GetpayinError):
 
     @property
     def is_idempotency_conflict(self) -> bool:
-        """True when the API rejected the request as a duplicate (HTTP 409)."""
+        """True when the API answered 409.
+
+        A refund or recurring request that reused a key or reference with
+        different terms, or a delete refused because the record is still in use.
+        ``message`` says which.
+        """
         return self.status == 409
+
+    @property
+    def is_not_found(self) -> bool:
+        """True when the API could not find what the request named (HTTP 404)."""
+        return self.status == 404
+
+    @property
+    def is_idempotency_key_rejected(self) -> bool:
+        """True when the API refused the ``Idempotency-Key`` (HTTP 422 under ``idempotency_key``).
+
+        The key was already used for a different request, it is longer than 64
+        characters, or the record it created was deleted since. Send a new key
+        for a new request.
+        """
+        return self.status == 422 and self.errors is not None and "idempotency_key" in self.errors
 
     @property
     def is_rate_limited(self) -> bool:
@@ -86,6 +116,69 @@ class GetpayinApiError(GetpayinError):
         recurring payments) is not enabled for the integration's account.
         """
         return self.status == 403
+
+
+class GetpayinNotFoundError(GetpayinApiError):
+    """Raised when the API answers 404: what the request named does not exist for this integration.
+
+    ``message`` is the server's explanation.
+    """
+
+
+class GetpayinConflictError(GetpayinApiError):
+    """Raised when the API answers 409.
+
+    A refund or a recurring request answers 409 when its key or reference was
+    already used with different terms; a delete answers 409 while the record is
+    still in use. ``message`` is the server's explanation, so show it to whoever
+    can act on it.
+    """
+
+
+class GetpayinIdempotencyKeyError(GetpayinApiError):
+    """Raised when the API refuses the ``Idempotency-Key`` with 422 under ``idempotency_key``.
+
+    Depending on the integration, a payment (``invoices.create``,
+    ``cards.charge``, ``vcc.charge``) answers a reused key with a different
+    request this way, where an older integration instead gets the first payment
+    back. Products and customers always refuse it. The same refusal covers a key
+    longer than 64 characters and a key whose record was deleted since.
+
+    ``message`` is the server's sentence about the key. Nothing was charged: send
+    a new key for a new request, or the same key with the same request to read
+    the first result again.
+    """
+
+
+class GetpayinChargeAlreadySubmittedError(GetpayinApiError):
+    """Raised when a charge is answered with 422 "This charge was already submitted ...".
+
+    The full message is "This charge was already submitted with the same
+    idempotency key." and there are no field errors. A first attempt under this
+    key was recorded, usually because an earlier attempt timed out or its answer
+    was lost. A ``vcc.charge`` with no key that repeats the same card, amount,
+    currency and purpose shortly after an earlier one gets it too. It is not a decline: that
+    attempt may still be running, or waiting for the payer, and may yet succeed.
+
+    Treat the outcome as unknown. Check the payment against your own records or
+    wait for its webhook before you charge again, and use a new key for a new
+    charge. The SDK never retries this answer.
+    """
+
+
+class GetpayinChargeUnconfirmedError(GetpayinApiError):
+    """Raised when ``vcc.charge`` is answered with 422 and ``unconfirmed: true``.
+
+    The server also gives it the code ``charge_unconfirmed``.
+
+    The bank never answered, or an earlier attempt for the same card and amount
+    is still unanswered, so the card may already have been charged. It is not a
+    decline.
+
+    Treat the outcome as unknown. Check the payment against your own records or
+    wait for its webhook before you charge again. The SDK never retries this
+    answer.
+    """
 
 
 class GetpayinSignatureError(GetpayinError):

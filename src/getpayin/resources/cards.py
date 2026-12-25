@@ -92,6 +92,13 @@ class Cards(Resource):
         """Charge a previously vaulted card (``POST /api/v2/integration/tokens/charge``).
 
         ``initiator`` is ``"merchant"`` or ``"customer"``.
+
+        A declined charge raises :class:`~getpayin.GetpayinApiError` with status
+        422 and the gateway's reason in ``message``. A repeated charge can raise
+        :class:`~getpayin.GetpayinChargeAlreadySubmittedError`: the first attempt
+        was recorded and its outcome is unknown, so check your records or the
+        webhook before you charge again. The SDK never retries a charge without
+        an ``idempotency_key``, and never retries that answer.
         """
         data = self._post(
             CARD_CHARGE,
