@@ -19,6 +19,7 @@ from .errors import (
     GetpayinSignatureError,
     GetpayinValidationError,
 )
+from .return_links import VerifiedReturnLink
 from .types import (
     CardInfo,
     ChargeTokenResult,
@@ -48,6 +49,7 @@ __all__ = [
     "GetpayinValidationError",
     "WebhookEvent",
     "WebhookEventType",
+    "VerifiedReturnLink",
     "CreateInvoiceResult",
     "PaymentResult",
     "RefundResult",

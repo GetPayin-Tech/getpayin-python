@@ -6,6 +6,7 @@ from typing import Optional
 
 from .config import Transport, resolve_config
 from .resources import Cards, Invoices, Payments, Recurring, Vcc
+from .return_links import ReturnLinks
 from .webhooks import Webhooks
 
 __all__ = ["GetpayinClient"]
@@ -23,6 +24,7 @@ class GetpayinClient:
     * ``cards`` — tokenize, charge, and revoke stored cards.
     * ``recurring`` — create and manage recurring mandates.
     * ``webhooks`` — verify inbound webhook signatures.
+    * ``return_links``: verify the browser redirect and the mobile app return link.
 
     Example::
 
@@ -72,6 +74,7 @@ class GetpayinClient:
         self.cards = Cards(config)
         self.recurring = Recurring(config)
         self.webhooks = Webhooks(config)
+        self.return_links = ReturnLinks(config)
 
     def __repr__(self) -> str:  # never surface the signing secret
         return (
