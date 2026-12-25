@@ -32,7 +32,7 @@ def execute(
     *,
     method: str,
     path: str,
-    body: Optional[Mapping[str, str]] = None,
+    body: Mapping[str, Any] | None = None,
     query: Optional[Mapping[str, str]] = None,
     idempotency_key: Optional[str] = None,
     replay_safe: Optional[bool] = None,
@@ -86,9 +86,9 @@ def _attempt_request(
     *,
     method: str,
     path: str,
-    body: Optional[Mapping[str, str]],
-    query: Optional[Mapping[str, str]],
-    idempotency_key: Optional[str],
+    body: Mapping[str, Any] | None,
+    query: Mapping[str, str] | None,
+    idempotency_key: str | None,
 ) -> Any:
     url = _build_url(config.base_url, path, query)
 

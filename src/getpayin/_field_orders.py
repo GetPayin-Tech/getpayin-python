@@ -1,11 +1,10 @@
 """The signed-field registry.
 
 Each :class:`EndpointSpec` lists the request fields for one endpoint in the EXACT
-order the server concatenates them when it rebuilds the HMAC signature (the
-FormRequest ``rules()`` order, minus ``token``/``signature``, and minus
+order GetPayIn concatenates them when it rebuilds the HMAC signature (the
+documented field order of the endpoint, minus ``token``/``signature``, and minus
 ``payment_mode`` which is sent but not signed). Getting this order right is the
-whole job of the SDK — see the source FormRequests under
-``app/Http/Requests/Application/ExternalPaymentIntegration``.
+whole job of the SDK.
 
 Rules encoded here, mirroring the server:
 
@@ -13,9 +12,16 @@ Rules encoded here, mirroring the server:
   contributing nothing to the body or the signature.
 * ``signed=False`` fields (``payment_mode``, ``iframe``) are sent in the body but
   excluded from the signature.
-* ``country_state_block`` appends the per-country state fields after the listed
-  fields: US -> ``us_state``, ``postal_code``; CA -> ``canada_state``,
-  ``postal_code``.
+* ``country_state_block`` adds the per-country state fields right after the field
+  named by ``country_state_after`` (or after the last field when none is named):
+  US -> ``us_state``, ``postal_code``; CA -> ``canada_state``, ``postal_code``.
+* ``operation`` is the route name the server gives the endpoint. Version 2
+  signatures are bound to it, so a signature made for one endpoint never
+  verifies on another.
+* ``skip_blank`` fields are treated as not sent when they are empty after
+  trimming; ``uppercase`` fields are upper-cased the way the server does before
+  it verifies; ``items`` marks the list of saved products a payment may carry,
+  which signs after every other field.
 
 Because the SDK uses snake_case parameters that match the wire names, each field
 is a single name that is both the keyword argument and the wire key.
@@ -24,7 +30,6 @@ is a single name that is both the keyword argument and the wire key.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Tuple
 
 __all__ = [
     "FieldSpec",
@@ -45,27 +50,33 @@ __all__ = [
 
 @dataclass(frozen=True)
 class FieldSpec:
-    """One request field: its snake_case wire name and whether it is signed."""
+    """One request field: its snake_case wire name and how it is signed."""
 
     name: str
     signed: bool = True
+    uppercase: bool = False
+    skip_blank: bool = False
+    items: bool = False
 
 
 @dataclass(frozen=True)
 class EndpointSpec:
-    """One endpoint's signing contract: path, ordered fields, and state block."""
+    """One endpoint's signing contract: path, operation, ordered fields, state block."""
 
     path: str
-    fields: Tuple[FieldSpec, ...]
+    operation: str
+    fields: tuple[FieldSpec, ...]
     country_state_block: bool = field(default=False)
+    country_state_after: str | None = None
 
 
-def _f(*names: str) -> Tuple[FieldSpec, ...]:
+def _f(*names: str) -> tuple[FieldSpec, ...]:
     return tuple(FieldSpec(name) for name in names)
 
 
 INVOICE_CREATE = EndpointSpec(
     path="/api/v2/integration/init",
+    operation="integration.v2.init",
     fields=(
         *_f(
             "first_name",
@@ -89,31 +100,41 @@ INVOICE_CREATE = EndpointSpec(
 
 _INVOICE_ID = FieldSpec("invoice_id")
 
-PAYMENT_VOID = EndpointSpec(path="/api/integration/void", fields=(_INVOICE_ID,))
+PAYMENT_VOID = EndpointSpec(
+    path="/api/integration/void",
+    operation="integration.void",
+    fields=(_INVOICE_ID,),
+)
 
 PAYMENT_REFUND = EndpointSpec(
     path="/api/integration/refund",
+    operation="integration.refund",
     fields=(_INVOICE_ID, FieldSpec("amount")),
 )
 
 PAYMENT_SETTLE = EndpointSpec(
     path="/api/integration/settle",
+    operation="integration.settle",
     fields=(_INVOICE_ID, FieldSpec("amount")),
 )
 
 PAYMENT_REVERSE_AUTHORIZATION = EndpointSpec(
     path="/api/integration/reverse-authorization",
+    operation="integration.reverse-authorization",
     fields=(_INVOICE_ID,),
 )
 
 PAYMENT_CHECK_STATUS = EndpointSpec(
     path="/api/integration/check-status",
+    operation="integration.check-status",
     fields=(_INVOICE_ID,),
 )
 
 VCC_CHARGE = EndpointSpec(
     path="/api/v2/integration/vcc/charge",
+    operation="integration.v2.vcc.charge",
     country_state_block=True,
+    country_state_after="city",
     fields=_f(
         "first_name",
         "last_name",
@@ -135,7 +156,9 @@ VCC_CHARGE = EndpointSpec(
 
 CARD_TOKENIZE = EndpointSpec(
     path="/api/v2/integration/tokens/card",
+    operation="integration.v2.tokens.card",
     country_state_block=True,
+    country_state_after="city",
     fields=_f(
         "first_name",
         "last_name",
@@ -154,7 +177,9 @@ CARD_TOKENIZE = EndpointSpec(
 
 CARD_CHARGE = EndpointSpec(
     path="/api/v2/integration/tokens/charge",
+    operation="integration.v2.tokens.charge",
     country_state_block=True,
+    country_state_after="city",
     fields=_f(
         "card_token",
         "initiator",
@@ -173,11 +198,13 @@ CARD_CHARGE = EndpointSpec(
 
 CARD_REVOKE = EndpointSpec(
     path="/api/v2/integration/tokens/revoke",
+    operation="integration.v2.tokens.revoke",
     fields=(FieldSpec("card_token"),),
 )
 
 RECURRING_CREATE = EndpointSpec(
     path="/api/v2/integration/recurring/init",
+    operation="integration.v2.recurring.init",
     fields=_f(
         "first_name",
         "last_name",

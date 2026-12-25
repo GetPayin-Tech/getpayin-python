@@ -7,7 +7,7 @@ from typing import Any, Optional, Union
 
 from .._field_orders import RECURRING_CREATE
 from ..http import execute
-from ..signature import build_signature
+from ..signature import build_signature, build_signature_v2
 from ..types import CreateRecurringResult, MandateActionResult, MandateStatusResult
 from ._base import Resource
 
@@ -77,10 +77,7 @@ class Recurring(Resource):
             self._config,
             method="GET",
             path=self._mandate_path(mandate_id),
-            query={
-                "token": self._config.public_token,
-                "signature": self._sign_mandate(mandate_id),
-            },
+            query={"token": self._config.public_token, **self._sign_mandate(mandate_id, "status")},
         )
 
         return MandateStatusResult(
@@ -109,10 +106,7 @@ class Recurring(Resource):
             self._config,
             method="POST",
             path=f"{self._mandate_path(mandate_id)}/{action}",
-            body={
-                "token": self._config.public_token,
-                "signature": self._sign_mandate(mandate_id),
-            },
+            body={"token": self._config.public_token, **self._sign_mandate(mandate_id, action)},
         )
 
         raw = data if isinstance(data, dict) else {}
@@ -122,5 +116,19 @@ class Recurring(Resource):
     def _mandate_path(self, mandate_id: str) -> str:
         return f"/api/v2/integration/recurring/{urllib.parse.quote(str(mandate_id), safe='')}"
 
-    def _sign_mandate(self, mandate_id: str) -> str:
-        return build_signature([str(mandate_id)], self._config.hash_token)
+    def _sign_mandate(self, mandate_id: str, action: str) -> dict[str, str]:
+        """Both signatures for a mandate call.
+
+        The only signed value is the mandate id from the URL, which the server
+        reads untrimmed. Version 2 binds it to the route's operation name, so a
+        signature for ``status`` is not valid for ``cancel``.
+        """
+        mandate = str(mandate_id)
+        hash_token = self._config.hash_token
+
+        return {
+            "signature": build_signature([mandate], hash_token),
+            "signature_v2": build_signature_v2(
+                "request", {"mandate": mandate}, hash_token, f"integration.v2.recurring.{action}"
+            ),
+        }
