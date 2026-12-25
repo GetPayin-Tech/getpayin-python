@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import unittest
 import urllib.parse
-from typing import Any
 
 from helpers import GOLDEN_V2, HASH_TOKEN, FakeTransport, make_client, ok, snake_keys
 
@@ -22,34 +21,11 @@ SPECS = {
     name: value for name, value in vars(orders).items() if isinstance(value, EndpointSpec)
 }
 
-def _unsupported(case: dict[str, Any]) -> bool:
-    """Whether the case uses a spec or a field this version of the SDK does not have yet.
-
-    UNSUPPORTED_UNTIL_THE_LAST_FEATURE_COMMIT: the last feature commit replaces this with an
-    assertion that no golden case is skipped.
-    """
-    spec = SPECS.get(case["spec"])
-
-    if spec is None:
-        return True
-
-    declared = {field.name for field in spec.fields} | {
-        "us_state",
-        "canada_state",
-        "postal_code",
-    }
-
-    return any(key not in declared for key in snake_keys(case["sdkInput"]))
-
-
 class GoldenRequestTest(unittest.TestCase):
     def test_every_server_request_is_signed_in_both_versions(self) -> None:
         checked = 0
 
         for case in GOLDEN_V2["requests"]:
-            if _unsupported(case):
-                continue
-
             with self.subTest(case=case["name"]):
                 spec = SPECS[case["spec"]]
                 body = build_signed_body(
@@ -69,7 +45,8 @@ class GoldenRequestTest(unittest.TestCase):
                 self.assertEqual(sent, case["body"])
                 checked += 1
 
-        self.assertGreater(checked, 0)
+        self.assertEqual(checked, len(GOLDEN_V2["requests"]))
+        self.assertEqual(len(GOLDEN_V2["requests"]), 26)
 
     def test_the_signed_text_of_a_trimmed_init_with_a_blank_field_is_the_servers(self) -> None:
         case = next(c for c in GOLDEN_V2["requests"] if c["name"].startswith("init with invisible"))
@@ -104,21 +81,22 @@ class MandateCallTest(unittest.TestCase):
                             "status": "active",
                             "amount": 1,
                             "completed_cycles": 0,
+                            "checkout_url": "u",
+                            "invoice_id": 1,
+                            "intent": "next",
+                            "currency": "EGP",
+                            "cycle": 1,
+                            "expires_at": "t",
                         }
                     )
                 )
                 client = make_client(transport, max_retries=0)
-                call = {
-                    "status": client.recurring.status,
-                    "cancel": client.recurring.cancel,
-                    "pause": client.recurring.pause,
-                    "resume": client.recurring.resume,
-                }.get(action)
+                recurring = client.recurring
 
-                if call is None:
-                    continue
-
-                call(case["mandate"])
+                if action == "pay-early":
+                    recurring.pay_early(case["mandate"], "next")
+                else:
+                    getattr(recurring, action)(case["mandate"])
 
                 recorded = transport.calls[0]
                 query = urllib.parse.urlsplit(recorded["url"]).query

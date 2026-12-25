@@ -6,9 +6,15 @@ import urllib.parse
 from typing import Any, Optional, Union
 
 from .._field_orders import RECURRING_CREATE
+from ..errors import GetpayinValidationError
 from ..http import execute
 from ..signature import build_signature, build_signature_v2
-from ..types import CreateRecurringResult, MandateActionResult, MandateStatusResult
+from ..types import (
+    CreateRecurringResult,
+    MandateActionResult,
+    MandateStatusResult,
+    PayEarlyResult,
+)
 from ._base import Resource
 
 __all__ = ["Recurring"]
@@ -87,6 +93,44 @@ class Recurring(Resource):
             completed_cycles=data["completed_cycles"],
             total_cycles=data.get("total_cycles"),
             next_charge_at=data.get("next_charge_at"),
+        )
+
+    def pay_early(self, mandate_id: str, intent: str) -> PayEarlyResult:
+        """Open a checkout for an installment plan's early payment.
+
+        ``POST /api/v2/integration/recurring/{mandate}/pay-early``: ``"next"`` pays
+        the next installment now, ``"remaining"`` pays everything still due. Send
+        the payer to ``checkout_url``.
+
+        Only the mandate id is signed; ``intent`` travels beside the signature. The
+        call carries no idempotency key, so the SDK does not retry it. Refused
+        with 403 when installments are not enabled for the account, and with 422
+        when the mandate is not an installment plan or the payment is not
+        available now.
+        """
+        if intent not in ("next", "remaining"):
+            raise GetpayinValidationError('`intent` must be "next" or "remaining".', "intent")
+
+        data = execute(
+            self._config,
+            method="POST",
+            path=f"{self._mandate_path(mandate_id)}/pay-early",
+            body={
+                "token": self._config.public_token,
+                "intent": intent,
+                **self._sign_mandate(mandate_id, "pay-early"),
+            },
+        )
+
+        return PayEarlyResult(
+            checkout_url=data["checkout_url"],
+            mandate_id=data["mandate_id"],
+            invoice_id=data["invoice_id"],
+            intent=data["intent"],
+            amount=data["amount"],
+            currency=data["currency"],
+            cycle=data["cycle"],
+            expires_at=str(data["expires_at"]),
         )
 
     def cancel(self, mandate_id: str) -> MandateActionResult:

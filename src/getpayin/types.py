@@ -24,6 +24,7 @@ __all__ = [
     "RevokeTokenResult",
     "CreateRecurringResult",
     "MandateStatusResult",
+    "PayEarlyResult",
     "MandateActionResult",
     "WebhookEvent",
 ]
@@ -196,6 +197,20 @@ class MandateStatusResult:
     completed_cycles: int
     total_cycles: Optional[int] = None
     next_charge_at: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class PayEarlyResult:
+    """A checkout for an installment plan's early payment."""
+
+    checkout_url: str
+    mandate_id: str
+    invoice_id: int
+    intent: str
+    amount: int
+    currency: str
+    cycle: int
+    expires_at: str
 
 
 @dataclass(frozen=True)

@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Optional, Union
+from typing import Any, Mapping, Sequence, Union
 
 from .._field_orders import VCC_CHARGE
+from .._validation import refuse_together_with_items, require_present
 from ..types import VccChargeResult
 from ._base import Resource
 
 __all__ = ["Vcc"]
 
 Numeric = Union[int, float, str]
+Items = Sequence[Mapping[str, Any]]
 
 
 class Vcc(Resource):
@@ -19,23 +21,24 @@ class Vcc(Resource):
         *,
         first_name: str,
         last_name: str,
-        currency_id: Numeric,
-        price: Numeric,
-        product: str,
         card_number: str,
         card_expiry_month: Numeric,
         card_expiry_year: Numeric,
         country: str,
         address: str,
         city: str,
-        email: Optional[str] = None,
-        phone: Optional[str] = None,
-        reference_number: Optional[str] = None,
-        card_cvv: Optional[str] = None,
-        us_state: Optional[str] = None,
-        canada_state: Optional[str] = None,
-        postal_code: Optional[str] = None,
-        idempotency_key: Optional[str] = None,
+        currency_id: Numeric | None = None,
+        price: Numeric | None = None,
+        product: str | None = None,
+        items: Items | None = None,
+        email: str | None = None,
+        phone: str | None = None,
+        reference_number: str | None = None,
+        card_cvv: str | None = None,
+        us_state: str | None = None,
+        canada_state: str | None = None,
+        postal_code: str | None = None,
+        idempotency_key: str | None = None,
     ) -> VccChargeResult:
         """Charge raw card data directly (``POST /api/v2/integration/vcc/charge``).
 
@@ -43,6 +46,11 @@ class Vcc(Resource):
         hosted checkout or card tokens where possible. For ``country="US"`` pass
         ``us_state`` + ``postal_code``; for ``"CA"`` pass ``canada_state`` +
         ``postal_code``.
+
+        Pass ``items`` (saved products, each ``{"product_id": ..., "quantity":
+        ...}``) to charge them instead of ``price`` and ``product``; the products'
+        currency is used, so ``currency_id`` becomes optional. Without ``items``,
+        ``currency_id``, ``price`` and ``product`` are required.
 
         A declined card raises :class:`~getpayin.GetpayinApiError` (status 422)
         carrying the gateway's reason. Treat a decline as an answer, not a failed
@@ -58,30 +66,31 @@ class Vcc(Resource):
         :class:`~getpayin.GetpayinChargeAlreadySubmittedError`. Neither is ever
         retried by the SDK.
         """
-        data = self._post(
-            VCC_CHARGE,
-            {
-                "first_name": first_name,
-                "last_name": last_name,
-                "email": email,
-                "phone": phone,
-                "currency_id": currency_id,
-                "price": price,
-                "product": product,
-                "reference_number": reference_number,
-                "card_number": card_number,
-                "card_expiry_month": card_expiry_month,
-                "card_expiry_year": card_expiry_year,
-                "card_cvv": card_cvv,
-                "country": country,
-                "address": address,
-                "city": city,
-                "us_state": us_state,
-                "canada_state": canada_state,
-                "postal_code": postal_code,
-            },
-            idempotency_key=idempotency_key,
-        )
+        params = {
+            "first_name": first_name,
+            "last_name": last_name,
+            "email": email,
+            "phone": phone,
+            "currency_id": currency_id,
+            "price": price,
+            "product": product,
+            "reference_number": reference_number,
+            "card_number": card_number,
+            "card_expiry_month": card_expiry_month,
+            "card_expiry_year": card_expiry_year,
+            "card_cvv": card_cvv,
+            "country": country,
+            "address": address,
+            "city": city,
+            "us_state": us_state,
+            "canada_state": canada_state,
+            "postal_code": postal_code,
+            "items": items,
+        }
+
+        _assert_vcc_params(params)
+
+        data = self._post(VCC_CHARGE, params, idempotency_key=idempotency_key)
 
         return VccChargeResult(
             invoice_id=data["invoice_id"],
@@ -89,4 +98,18 @@ class Vcc(Resource):
             amount=data["amount"],
             currency=data["currency"],
             paid_status=data["paid_status"],
+        )
+
+
+def _assert_vcc_params(params: dict[str, Any]) -> None:
+    """Refuse a charge the server would answer with a 422, naming the SDK field that is wrong.
+
+    ``price`` and ``product`` are refused next to ``items``, and ``currency_id``,
+    ``price`` and ``product`` are required without it.
+    """
+    if params["items"] is not None:
+        refuse_together_with_items(params, ("price", "product"))
+    else:
+        require_present(
+            params, ("currency_id", "price", "product"), "unless you pass `items`"
         )
