@@ -47,6 +47,15 @@ _CHARGE_ALREADY_SUBMITTED_MESSAGE = (
     "This charge was already submitted with the same idempotency key."
 )
 
+#: The message for a success status whose body is not a JSON object, on a call
+#: that may have charged a card. The answer cannot be read, so the charge may
+#: have gone through. The error keeps the real status, which is never retried.
+_UNKNOWN_OUTCOME_MESSAGE = (
+    "The server answered with a success status but a body that is not JSON, so the "
+    "outcome is unknown and the charge may have gone through. Check your records or "
+    "wait for the webhook before you charge again."
+)
+
 #: A key a header can carry unchanged: printable ASCII (0x21 to 0x7E), with
 #: spaces allowed only between visible characters, because a client strips them
 #: from the ends of a header value and the key sent would differ from the key held.
@@ -195,6 +204,9 @@ def _handle_response(
 
     if response.status in accept_statuses and isinstance(parsed, dict):
         return parsed
+
+    if ok and accept_statuses and not isinstance(parsed, dict):
+        raise GetpayinApiError(_UNKNOWN_OUTCOME_MESSAGE, status=response.status, raw=parsed)
 
     if not ok or _is_failure_envelope(parsed):
         raise _to_api_error(

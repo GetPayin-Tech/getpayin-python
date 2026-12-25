@@ -157,6 +157,21 @@ class AuthenticationRequiredTest(unittest.TestCase):
 
         self.assertEqual(raised.exception.field, "authentication_challenge")
 
+    def test_a_success_status_with_a_body_that_is_not_json_keeps_its_status(self) -> None:
+        for status in (200, 201, 202):
+            for text in ("<html>ok</html>", "", "[1]"):
+                with self.subTest(status=status, text=text):
+                    transport = FakeTransport(HttpResponse(status=status, text=text))
+                    client = make_client(transport)
+
+                    with self.assertRaises(GetpayinApiError) as raised:
+                        client.cards.charge(**dict(BASE, idempotency_key="key-1"))
+
+                    self.assertEqual(raised.exception.status, status)
+                    self.assertIn("outcome is unknown", str(raised.exception))
+                    self.assertIn("may have gone through", str(raised.exception))
+                    self.assertEqual(len(transport.calls), 1)
+
     def test_a_202_that_names_no_step_is_an_api_error(self) -> None:
         odd = HttpResponse(
             status=202, text=json.dumps({"success": False, "message": "Something else."})
