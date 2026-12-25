@@ -15,6 +15,7 @@ __all__ = [
     "GetpayinApiError",
     "GetpayinSignatureError",
     "GetpayinConnectionError",
+    "GetpayinValidationError",
 ]
 
 
@@ -100,3 +101,15 @@ class GetpayinConnectionError(GetpayinError):
     A network failure, DNS error, or the configured timeout elapsing before the
     server replied.
     """
+
+
+class GetpayinValidationError(GetpayinError):
+    """Raised before a request leaves the SDK, when the parameters cannot make a valid call.
+
+    Carries ``field``, the SDK name of the offending input, so a caller can point
+    at its own input rather than parse a message.
+    """
+
+    def __init__(self, message: str, field: str) -> None:
+        super().__init__(message)
+        self.field = field

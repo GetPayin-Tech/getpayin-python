@@ -146,26 +146,35 @@ class MandateActionResult:
 class WebhookEvent:
     """A verified webhook event with snake_case fields; ``raw`` holds the body.
 
+    ``signature_version`` says what vouched for it. At version 2 every signed
+    field is authenticated, the event name included. At version 1 only
+    ``success``, ``invoice_id`` and ``invoice_status`` are: ``event`` and
+    ``message`` are ``None``, and what the payload claims is on
+    ``unverified_event`` and ``unverified_message``. The rest stay on ``raw``.
+
     The card fields are filled only on ``card_token.created``, and only once the
     card was actually saved: a ``card_token.failed`` event carries the
     tokenisation and nothing else.
     """
 
-    event: str
+    signature_version: int
     success: bool
-    raw: Dict[str, Any]
-    invoice_id: Optional[int] = None
-    invoice_status: Optional[str] = None
-    message: Optional[str] = None
-    auth_code: Optional[str] = None
-    mandate_id: Optional[str] = None
-    external_reference: Optional[str] = None
-    subscription_status: Optional[str] = None
-    event_triggered_at: Optional[str] = None
-    timezone: Optional[str] = None
-    tokenization_id: Optional[str] = None
-    card_token: Optional[str] = None
-    card_brand: Optional[str] = None
-    card_last4: Optional[str] = None
-    card_exp_month: Optional[str] = None
-    card_exp_year: Optional[str] = None
+    raw: dict[str, Any]
+    event: str | None = None
+    unverified_event: str | None = None
+    unverified_message: str | None = None
+    invoice_id: int | None = None
+    invoice_status: str | None = None
+    message: str | None = None
+    auth_code: str | None = None
+    mandate_id: str | None = None
+    external_reference: str | None = None
+    subscription_status: str | None = None
+    event_triggered_at: str | None = None
+    timezone: str | None = None
+    tokenization_id: str | None = None
+    card_token: str | None = None
+    card_brand: str | None = None
+    card_last4: str | None = None
+    card_exp_month: str | None = None
+    card_exp_year: str | None = None

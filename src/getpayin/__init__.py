@@ -17,6 +17,7 @@ from .errors import (
     GetpayinConnectionError,
     GetpayinError,
     GetpayinSignatureError,
+    GetpayinValidationError,
 )
 from .types import (
     CardInfo,
@@ -44,6 +45,7 @@ __all__ = [
     "GetpayinApiError",
     "GetpayinSignatureError",
     "GetpayinConnectionError",
+    "GetpayinValidationError",
     "WebhookEvent",
     "WebhookEventType",
     "CreateInvoiceResult",

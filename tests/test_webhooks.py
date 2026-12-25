@@ -3,10 +3,23 @@ import unittest
 
 from getpayin import GetpayinClient
 from getpayin.errors import GetpayinError, GetpayinSignatureError
-from getpayin.signature import build_signature
+from getpayin.signature import build_signature, build_signature_v2
 from getpayin.types import WebhookEventType
 
 HASH = "test_hash_token_abc123"
+
+_UNSIGNED = ("signature", "signature_v2", "event_triggered_at", "timezone", "auth_code")
+
+
+def _with_v2(payload: dict, hash_token: str) -> dict:
+    """Add the version 2 signature: every signed field by name, the event name among them."""
+    fields = {
+        key: "" if value is None else str(value)
+        for key, value in payload.items()
+        if key not in _UNSIGNED
+    }
+
+    return dict(payload, signature_v2=build_signature_v2("webhook", fields, hash_token))
 
 
 def _signed(payload: dict, hash_token: str = HASH) -> dict:
@@ -19,7 +32,7 @@ def _signed(payload: dict, hash_token: str = HASH) -> dict:
     for key in ("mandate_id", "external_reference", "subscription_status"):
         if key in payload:
             values.append("" if payload[key] is None else str(payload[key]))
-    return dict(payload, signature=build_signature(values, hash_token))
+    return _with_v2(dict(payload, signature=build_signature(values, hash_token)), hash_token)
 
 
 def _signed_card_token(payload: dict, hash_token: str = HASH) -> dict:
@@ -44,7 +57,7 @@ def _signed_card_token(payload: dict, hash_token: str = HASH) -> dict:
         if key in payload
     ]
     values = ["" if payload.get(key) is None else str(payload.get(key)) for key in keys]
-    return dict(payload, signature=build_signature(values, hash_token))
+    return _with_v2(dict(payload, signature=build_signature(values, hash_token)), hash_token)
 
 
 CARD_TOKEN_CREATED = {

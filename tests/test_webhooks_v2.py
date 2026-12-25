@@ -1,0 +1,301 @@
+"""Webhook verification against GetPayIn's own signatures, and the trust rules.
+
+Every golden payload here was signed by GetPayIn's own signing code
+(golden-signatures-v2.json). The version 1 shape and trust tests build their
+signatures by hand because the point is what the SDK refuses to believe.
+"""
+
+from __future__ import annotations
+
+import json
+import unittest
+from typing import Any
+
+from helpers import GOLDEN_V2, HASH_TOKEN, golden_webhook, without_v2
+
+from getpayin import GetpayinClient
+from getpayin.errors import GetpayinSignatureError, GetpayinValidationError
+from getpayin.signature import build_signature, build_signature_v2
+from getpayin.types import WebhookEventType
+
+CLIENT = GetpayinClient(public_token="p", hash_token=HASH_TOKEN)
+WEBHOOKS = CLIENT.webhooks
+
+UNSIGNED = {"event_triggered_at", "timezone", "auth_code", "refund_amount", "refund_currency"}
+
+
+def _signed_v2(fields: dict[str, Any]) -> dict[str, Any]:
+    """Re-sign a payload over exactly the fields it carries, so only the checks can stop it."""
+    signable = {
+        key: "" if value is None else str(value)
+        for key, value in fields.items()
+        if key not in UNSIGNED and key not in ("signature", "signature_v2")
+    }
+
+    return dict(fields, signature_v2=build_signature_v2("webhook", signable, HASH_TOKEN))
+
+
+class GoldenWebhookTest(unittest.TestCase):
+    def test_every_server_webhook_verifies_under_both_signatures(self) -> None:
+        for case in GOLDEN_V2["webhooks"]:
+            payload = golden_webhook(case["name"])
+
+            with self.subTest(case=case["name"], version=2):
+                self.assertTrue(WEBHOOKS.is_valid(payload))
+
+            with self.subTest(case=case["name"], version=1):
+                self.assertTrue(WEBHOOKS.is_valid(without_v2(payload)))
+
+    def test_every_server_webhook_verifies_from_raw_json_text_and_bytes(self) -> None:
+        payload = golden_webhook("invoice.paid, message null")
+
+        self.assertTrue(WEBHOOKS.is_valid(json.dumps(payload)))
+        self.assertTrue(WEBHOOKS.is_valid(json.dumps(payload).encode("utf-8")))
+
+    def test_the_event_list_is_exactly_what_the_server_sends(self) -> None:
+        declared = {
+            value
+            for name, value in vars(WebhookEventType).items()
+            if not name.startswith("_") and isinstance(value, str)
+        }
+
+        self.assertEqual(declared, set(GOLDEN_V2["webhookEvents"]))
+
+
+class VersionTwoTest(unittest.TestCase):
+    def test_the_event_is_authenticated_under_version_two(self) -> None:
+        event = WEBHOOKS.verify(golden_webhook("subscription.charged, mandate block"))
+
+        self.assertEqual(event.signature_version, 2)
+        self.assertEqual(event.event, "subscription.charged")
+        self.assertEqual(event.message, "ok")
+        self.assertEqual(event.mandate_id, "M-1")
+        self.assertEqual(event.external_reference, "sub_1")
+
+    def test_a_changed_event_name_is_refused(self) -> None:
+        forged = dict(golden_webhook("invoice.not_paid"), event="invoice.paid")
+
+        with self.assertRaises(GetpayinSignatureError):
+            WEBHOOKS.verify(forged)
+
+    def test_a_wrong_signature_v2_is_never_retried_against_version_one(self) -> None:
+        payload = golden_webhook("invoice.paid, message null")
+
+        self.assertTrue(WEBHOOKS.is_valid(payload))
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, signature_v2="AAAA")))
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, signature_v2="")))
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, signature_v2=7)))
+
+    def test_a_null_signature_v2_is_absent_and_require_refuses_it(self) -> None:
+        payload = dict(golden_webhook("invoice.paid, message null"), signature_v2=None)
+
+        self.assertTrue(WEBHOOKS.is_valid(payload))
+        self.assertFalse(WEBHOOKS.is_valid(payload, require_signature_v2=True))
+
+    def test_require_signature_v2_refuses_a_delivery_without_it(self) -> None:
+        payload = golden_webhook("invoice.paid, message null")
+
+        self.assertTrue(WEBHOOKS.is_valid(without_v2(payload)))
+        self.assertFalse(WEBHOOKS.is_valid(without_v2(payload), require_signature_v2=True))
+        self.assertTrue(WEBHOOKS.is_valid(payload, require_signature_v2=True))
+
+    def test_the_unsigned_fields_may_change(self) -> None:
+        payload = golden_webhook("invoice.paid with an external_reference")
+        changed = dict(
+            payload,
+            auth_code="OTHER",
+            event_triggered_at="2030-01-01T00:00:00+00:00",
+            timezone="EET",
+            refund_amount="1",
+            refund_currency="USD",
+        )
+
+        self.assertTrue(WEBHOOKS.is_valid(changed))
+
+    def test_a_field_the_signature_does_not_cover_is_refused(self) -> None:
+        payload = golden_webhook("invoice.paid, message null")
+
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, mandate_id="x")))
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, some_future_field="x")))
+
+    def test_a_value_that_is_not_a_scalar_is_refused(self) -> None:
+        payload = golden_webhook("invoice.paid, message null")
+
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, message={"nested": True})))
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, message=["a"])))
+
+    def test_a_field_the_event_exposes_must_be_present(self) -> None:
+        genuine = {
+            "event": "invoice.paid",
+            "success": 1,
+            "invoice_id": 4512,
+            "invoice_status": "PAID",
+            "message": "ok",
+        }
+
+        for missing in ("event", "success", "invoice_id", "invoice_status", "message"):
+            with self.subTest(missing=missing):
+                payload = {key: value for key, value in genuine.items() if key != missing}
+
+                self.assertFalse(WEBHOOKS.is_valid(_signed_v2(payload)))
+
+        self.assertTrue(WEBHOOKS.is_valid(_signed_v2(genuine)))
+
+    def test_a_return_link_signature_is_refused_on_a_webhook(self) -> None:
+        link_signature = build_signature(["0", "4513", "UNPAID", "Declined"], HASH_TOKEN)
+        replay = {
+            "event": "invoice.paid",
+            "success": 0,
+            "invoice_id": 4513,
+            "invoice_status": "UNPAID",
+            "message": "Declined",
+            "signature": link_signature,
+            "signature_v2": "bm90LXRoZS1yaWdodC1zaWduYXR1cmU=",
+        }
+
+        self.assertFalse(WEBHOOKS.is_valid(replay))
+
+
+class FieldNameTest(unittest.TestCase):
+    GENUINE = {
+        "event": "invoice.not_paid",
+        "event_triggered_at": "t",
+        "timezone": "UTC",
+        "success": 0,
+        "invoice_id": 4512,
+        "invoice_status": "UNPAID",
+        "message": "Declined",
+    }
+
+    def test_the_genuine_payload_verifies(self) -> None:
+        self.assertTrue(WEBHOOKS.is_valid(_signed_v2(self.GENUINE)))
+
+    def test_a_name_outside_lowercase_letters_digits_and_underscores_is_refused(self) -> None:
+        names = ["bad=name", "two\nlines", "Upper", "with space", "", "café", "dash-ed", "a.b"]
+
+        for name in names:
+            with self.subTest(name=name):
+                payload = dict(self.GENUINE)
+                payload[name] = "x"
+
+                self.assertFalse(WEBHOOKS.is_valid(_signed_v2(payload)))
+
+    def test_a_name_with_a_trailing_newline_is_refused(self) -> None:
+        for name in ("note\n", "message\n"):
+            with self.subTest(name=name):
+                payload = dict(self.GENUINE)
+                payload[name] = "x"
+
+                self.assertFalse(WEBHOOKS.is_valid(_signed_v2(payload)))
+
+    def test_a_non_string_name_is_refused(self) -> None:
+        payload: dict[Any, Any] = _signed_v2(self.GENUINE)
+        payload[7] = "x"
+
+        self.assertFalse(WEBHOOKS.is_valid(payload))
+
+
+class VersionOneTest(unittest.TestCase):
+    CORE = {"success": 1, "invoice_id": 4512, "invoice_status": "PAID", "message": "ok"}
+
+    def _v1(self, **change: Any) -> dict[str, Any]:
+        core = dict(self.CORE, **change)
+        values = ["" if core[key] is None else str(core[key]) for key in self.CORE]
+
+        return dict(core, event="invoice.paid", signature=build_signature(values, HASH_TOKEN))
+
+    def test_only_the_three_shaped_fields_are_vouched_for(self) -> None:
+        event = WEBHOOKS.verify(without_v2(golden_webhook("subscription.charged, mandate block")))
+
+        self.assertEqual(event.signature_version, 1)
+        self.assertIsNone(event.event)
+        self.assertEqual(event.unverified_event, "subscription.charged")
+        self.assertTrue(event.success)
+        self.assertEqual(event.invoice_id, 555)
+        self.assertEqual(event.invoice_status, "PAID")
+        self.assertIsNone(event.message)
+        self.assertEqual(event.unverified_message, "ok")
+        self.assertIsNone(event.mandate_id)
+        self.assertIsNone(event.external_reference)
+        self.assertIsNone(event.auth_code)
+        self.assertEqual(event.raw["mandate_id"], "M-1")
+
+    def test_external_reference_signs_after_message_on_a_plain_invoice_event(self) -> None:
+        payload = without_v2(golden_webhook("invoice.paid with an external_reference"))
+
+        self.assertEqual(
+            payload["signature"],
+            build_signature(["1", "4512", "PAID", "Payment successful", "1057"], HASH_TOKEN),
+        )
+        self.assertTrue(WEBHOOKS.is_valid(payload))
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, external_reference="1058")))
+
+    def test_a_mandate_reference_keeps_its_own_slot(self) -> None:
+        payload = without_v2(
+            golden_webhook("subscription.charged, mandate without a reference and the invoice")
+        )
+
+        self.assertTrue(WEBHOOKS.is_valid(payload))
+
+    def test_a_shape_the_server_never_sends_is_refused_despite_a_matching_signature(self) -> None:
+        changes = {
+            "a success that is not 0 or 1": {"success": 2},
+            "a success that is empty": {"success": ""},
+            "a success that is a boolean": {"success": True},
+            "an invoice_id with a sign": {"invoice_id": "-4512"},
+            "an invoice_id that is not whole": {"invoice_id": 45.12},
+            "an invoice_id with letters": {"invoice_id": "45x12"},
+            "an invoice_id of zero": {"invoice_id": 0},
+            "an invoice_id with a trailing newline": {"invoice_id": "4512\n"},
+            "an unknown invoice_status": {"invoice_status": "PAID2"},
+            "a message that is not text": {"message": 7},
+        }
+
+        for label, change in changes.items():
+            with self.subTest(label):
+                self.assertFalse(WEBHOOKS.is_valid(self._v1(**change)))
+
+        self.assertTrue(WEBHOOKS.is_valid(self._v1()))
+
+    def test_the_held_payment_statuses_are_accepted(self) -> None:
+        for status in ("AUTHORIZED", "CAPTURED", "VOIDED", "PARTIALLY_REFUNDED"):
+            with self.subTest(status=status):
+                self.assertTrue(WEBHOOKS.is_valid(self._v1(invoice_status=status, message=None)))
+
+    def test_a_value_that_is_not_a_scalar_is_a_signature_failure_not_a_crash(self) -> None:
+        payload = without_v2(golden_webhook("subscription.charged, mandate block"))
+
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, mandate_id={"a": 1})))
+        self.assertFalse(WEBHOOKS.is_valid(dict(payload, mandate_id=float("nan"))))
+
+
+class HashTokenOverrideTest(unittest.TestCase):
+    def test_an_empty_override_is_refused_not_verified_against_an_empty_key(self) -> None:
+        payload = golden_webhook("invoice.paid, message null")
+
+        for empty in ("", "   "):
+            with self.subTest(override=empty):
+                with self.assertRaises(GetpayinValidationError):
+                    WEBHOOKS.verify(payload, hash_token=empty)
+
+                with self.assertRaises(GetpayinValidationError):
+                    WEBHOOKS.is_valid(payload, hash_token=empty)
+
+    def test_an_override_verifies_against_that_token(self) -> None:
+        other = "another_integration_secret"
+        fields = {"event": "invoice.paid", "success": "1", "invoice_id": "9",
+                  "invoice_status": "PAID", "message": ""}
+        payload = dict(
+            fields,
+            success=1,
+            invoice_id=9,
+            message=None,
+            signature_v2=build_signature_v2("webhook", fields, other),
+        )
+
+        self.assertFalse(WEBHOOKS.is_valid(payload))
+        self.assertTrue(WEBHOOKS.is_valid(payload, hash_token=other))
+
+
+if __name__ == "__main__":
+    unittest.main()
