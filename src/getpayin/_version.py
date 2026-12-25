@@ -5,4 +5,4 @@ to a client version. Keep this in sync with ``[project].version`` in
 ``pyproject.toml`` (see CONTRIBUTING.md).
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
