@@ -560,7 +560,7 @@ not the whole deep link: the return scheme you register must not contain a
 
 ```python
 link = getpayin.return_links.verify(
-    request.query_string,  # Flask: the raw query string your server received
+    request.args,  # Flask: the parsed query your framework built
     context="redirect",  # "app_return" for a mobile app's return link
     expected_state=session["return_state"],  # the return_state you sent
     # require_signature_v2=False,  # only if your integration does not send signature_v2
@@ -574,11 +574,17 @@ link.external_reference  # signed, when you sent one
 `verify` takes the full address, its query string (text or bytes), a `urlsplit` or
 `urlparse` result, or the parameters as a mapping (a plain dict, the `parse_qs`
 shape, a Django `QueryDict`, a Starlette `QueryParams` or a Werkzeug `MultiDict`).
-Pass the raw query string your framework received when you can (Flask
-`request.query_string`, Django `request.META["QUERY_STRING"]`, Starlette and
-FastAPI `request.url.query`), and read `state`, `auth_code` and the rest from the
-verified `link` and `link.raw`, so the values you act on are the values that were
-checked.
+On a server, pass the parsed query object your framework built, so the SDK reads
+the same values your code does:
+
+- Flask: `request.args`
+- Django: `request.GET`
+- Starlette and FastAPI: `request.query_params`
+
+Then act only on the fields of the returned `link` (and `link.raw` for a parameter
+you added yourself), never on the request parameters, so the values you act on are
+the values that were checked. Hand the SDK a raw string only for a link your own
+app received, such as a mobile app's deep link.
 
 How the query is read:
 
