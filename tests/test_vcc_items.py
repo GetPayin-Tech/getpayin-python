@@ -17,7 +17,7 @@ from getpayin import (
 CHARGED = {
     "invoice_id": 5,
     "invoice_number": "INV-5",
-    "amount": 246.9,
+    "amount": 24690,
     "currency": "USD",
     "paid_status": "PAID",
 }
@@ -67,7 +67,7 @@ class VccChargeTest(unittest.TestCase):
         for name in ("price", "product", "currency_id"):
             self.assertNotIn(name, body)
         self.assertEqual(result.invoice_id, 5)
-        self.assertEqual(result.amount, 246.9)
+        self.assertEqual(result.amount, 24690)
         self.assertEqual(result.paid_status, "PAID")
 
     def test_a_currency_id_is_still_allowed_with_items(self) -> None:

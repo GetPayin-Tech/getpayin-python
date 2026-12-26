@@ -103,9 +103,16 @@ class RefundResult:
 
 @dataclass(frozen=True)
 class VccChargeResult:
+    """A card charged through ``vcc.charge``.
+
+    ``amount`` is an integer in minor units of ``currency`` (``10000`` is 100.00
+    for a two-decimal currency), unlike the ``price`` you send, which is in major
+    units. The SDK returns it as the server sent it and converts nothing.
+    """
+
     invoice_id: int
     invoice_number: str
-    amount: float
+    amount: int
     currency: str
     paid_status: str
 
@@ -135,11 +142,15 @@ class ChargeTokenResult:
 
     ``requires_authentication`` is always ``False`` here; it tells this result
     apart from :class:`ChargeTokenAuthenticationRequired`.
+
+    ``amount`` is an integer in minor units of ``currency`` (``10000`` is 100.00
+    for a two-decimal currency), unlike the ``price`` you send, which is in major
+    units. The SDK returns it as the server sent it and converts nothing.
     """
 
     invoice_id: int
     invoice_number: str
-    amount: float
+    amount: int
     currency: str
     paid_status: str
     card_token: str

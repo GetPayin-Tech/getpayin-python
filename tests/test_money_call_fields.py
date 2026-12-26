@@ -18,7 +18,7 @@ from getpayin.config import HttpResponse
 CHARGE_DATA = {
     "invoice_id": 1,
     "invoice_number": "INV-1",
-    "amount": "10.00",
+    "amount": 10000,
     "currency": "USD",
     "paid_status": "paid",
     "card_token": "tok_1",
@@ -106,6 +106,14 @@ class MoneyCallFieldsTest(unittest.TestCase):
             .payments.refund(invoice_id=1, amount="1")
             .refund_amount
         )
+
+    def test_a_charge_answer_amount_is_returned_in_minor_units_unchanged(self) -> None:
+        for name, (call, data) in CHARGE_CALLS.items():
+            with self.subTest(call=name):
+                result = call(make_client(FakeTransport(ok(dict(data, amount=10000)))))
+
+                self.assertEqual(result.amount, 10000)
+                self.assertIsInstance(result.amount, int)
 
     def test_a_complete_answer_is_still_a_result(self) -> None:
         result = make_client(FakeTransport(ok(CHARGE_DATA, 201))).cards.charge(
