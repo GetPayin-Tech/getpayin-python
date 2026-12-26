@@ -51,6 +51,7 @@ def build_signed_body(
 ) -> dict[str, Any]:
     if spec.country_state_block:
         params = _with_normalized_country(params)
+        _assert_country_state_block(params)
 
     signed_values: list[str] = []
     signed_fields: dict[str, str] = {}
@@ -242,6 +243,39 @@ def _with_normalized_country(params: Mapping[str, Any]) -> Mapping[str, Any]:
         return params
 
     return {**params, "country": ascii_upper(server_trim(country))}
+
+
+def _assert_country_state_block(params: Mapping[str, Any]) -> None:
+    """Refuse a United States or Canadian address missing its state or postal code.
+
+    The gateway checks both against the card. Failing here turns a 422 about a
+    field the caller did not know was conditional into a message that names it.
+    """
+    country = params.get("country")
+
+    if country == "US":
+        _require_present(params.get("us_state"), "us_state", "United States")
+        _require_present(params.get("postal_code"), "postal_code", "United States")
+        return
+
+    if country == "CA":
+        _require_present(params.get("canada_state"), "canada_state", "Canadian")
+        _require_present(params.get("postal_code"), "postal_code", "Canadian")
+
+
+def _require_present(value: Any, field: str, country: str) -> None:
+    """Raise unless ``value`` is text or a number that is not empty once trimmed."""
+    if isinstance(value, str) and server_trim(value) != "":
+        return
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return
+
+    raise GetpayinValidationError(
+        f"A {country} billing address requires `{field}`; "
+        "the card issuer checks it against the card.",
+        field,
+    )
 
 
 def _append_country_state_block(params: Mapping[str, Any], append: _Append) -> None:
