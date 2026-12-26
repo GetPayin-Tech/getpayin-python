@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import unittest
 from typing import Any, Callable
 
@@ -12,6 +13,7 @@ from getpayin import (
     GetpayinChargeUnconfirmedError,
     GetpayinOutcomeUnknownError,
 )
+from getpayin.config import HttpResponse
 
 CHARGE_DATA = {
     "invoice_id": 1,
@@ -75,6 +77,21 @@ class MoneyCallFieldsTest(unittest.TestCase):
                             call(make_client(transport))
 
                         self.assertEqual(raised.exception.status, status)
+                        self.assertEqual(len(transport.calls), 1)
+
+    def test_a_data_object_without_success_true_is_not_a_paid_charge(self) -> None:
+        for name, (call, data) in CHARGE_CALLS.items():
+            for status in (200, 201):
+                for envelope in ({"data": data}, {"success": False, "data": data}):
+                    with self.subTest(call=name, status=status, envelope=envelope):
+                        answer = HttpResponse(status=status, text=json.dumps(envelope))
+                        transport = FakeTransport(answer)
+
+                        with self.assertRaises(GetpayinChargeUnconfirmedError) as raised:
+                            call(make_client(transport))
+
+                        self.assertEqual(raised.exception.status, status)
+                        self.assertEqual(raised.exception.raw, envelope)
                         self.assertEqual(len(transport.calls), 1)
 
     def test_an_optional_field_may_be_missing(self) -> None:

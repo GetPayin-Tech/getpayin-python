@@ -102,6 +102,7 @@ class Vcc(Resource):
             params,
             idempotency_key=idempotency_key,
             unknown_outcome=GetpayinChargeUnconfirmedError,
+            confirm_success=True,
             required_fields=_VCC_FIELDS,
         )
 

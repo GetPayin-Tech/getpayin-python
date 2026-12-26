@@ -279,6 +279,7 @@ class Cards(Resource):
                 "authentication_transaction_id": authentication_transaction_id,
             },
             unknown_outcome=GetpayinChargeUnconfirmedError,
+            confirm_success=True,
             required_fields=_CHARGE_FIELDS,
         )
 
