@@ -106,8 +106,9 @@ class VccChargeResult:
     """A card charged through ``vcc.charge``.
 
     ``amount`` is the invoice total in hundredths of the currency's major unit
-    (the ``price`` you send times 100), for every currency. The SDK returns it as
-    the server sent it and converts nothing.
+    (the ``price`` you send times 100, or the total of the ``items``), for every
+    currency. It does not include fees passed on to the customer. The SDK returns
+    it as the server sent it and converts nothing.
     """
 
     invoice_id: int
@@ -144,9 +145,10 @@ class ChargeTokenResult:
     apart from :class:`ChargeTokenAuthenticationRequired`.
 
     ``amount`` is the invoice total in hundredths of the currency's major unit
-    (the ``price`` you send times 100), for every currency, and includes any fees
-    your account passes on to the customer. The SDK returns it as the server sent
-    it and converts nothing.
+    (the ``price`` you send times 100, or the total of the ``items``), for every
+    currency. On ``cards.charge`` and ``cards.complete_authentication`` it includes
+    any fees your account passes on to the customer. The SDK returns it as the
+    server sent it and converts nothing.
     """
 
     invoice_id: int

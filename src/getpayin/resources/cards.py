@@ -173,14 +173,20 @@ class Cards(Resource):
         the first attempt was recorded and its outcome is unknown, so check your
         records or the webhook before you charge again. A 2xx answer whose body is
         not a JSON object holding a ``data`` object, that is a ``{"success": false}``
-        envelope (the 202 ``requires_authentication`` answer above is the only
-        exception), that holds a ``data`` object without ``success`` true, or whose
-        ``data`` lacks ``invoice_id``, ``invoice_number``, ``amount``, ``currency``,
-        ``paid_status`` or ``card_token`` (or holds ``null`` for one), raises
+        envelope (only the 202 ``requires_authentication`` step above, with all
+        five of its details, is returned), that holds a ``data`` object without
+        ``success`` true, or whose ``data`` lacks ``invoice_id``, ``invoice_number``,
+        ``amount``, ``currency``, ``paid_status`` or ``card_token`` (or holds
+        ``null`` for one), raises
         :class:`~getpayin.GetpayinChargeUnconfirmedError` with the real status: the
         charge may have gone through, so check before you charge again. The SDK
         never retries a charge without an ``idempotency_key``, and never retries any
-        of those answers.
+        of those answers. A 202 that is not the step raises the same error, and so
+        does a step that lacks one of its five details or an answer that carries the
+        status ``requires_authentication`` in any other form. The ``amount`` of the
+        result is the invoice total in hundredths of the currency's major unit (the
+        ``price`` times 100, or the total of the ``items``), fees passed on to the
+        customer included.
         """
         params = {
             "card_token": card_token,
@@ -273,12 +279,15 @@ class Cards(Resource):
         :class:`~getpayin.ChargeTokenAuthenticationRequired` answer once the payer
         is back. A failed authentication raises :class:`~getpayin.GetpayinApiError`
         with status 422. A 2xx answer whose body is not a JSON object holding a
-        ``data`` object, is a ``{"success": false}`` envelope, or has a ``data`` object
-        that lacks ``invoice_id``, ``invoice_number``, ``amount``, ``currency``,
-        ``paid_status`` or ``card_token`` (or holds ``null`` for one), raises
+        ``data`` object, is a ``{"success": false}`` envelope, is any 202, or has a
+        ``data`` object that lacks ``invoice_id``, ``invoice_number``, ``amount``,
+        ``currency``, ``paid_status`` or ``card_token`` (or holds ``null`` for
+        one), raises
         :class:`~getpayin.GetpayinChargeUnconfirmedError` with the real status:
-        the charge may have gone through. The call carries no idempotency key and the SDK does not
-        retry it.
+        the charge may have gone through. The ``amount`` of the result is the same
+        invoice total as on :meth:`charge`, fees passed on to the customer
+        included. The call carries no idempotency key and the SDK does not retry
+        it.
         """
         data = self._post(
             CARD_AUTHENTICATION_COMPLETE,

@@ -137,8 +137,8 @@ checkout = getpayin.invoices.create(
 ```
 
 `items` takes 1 to 50 entries, each a product `id` and a whole `quantity` from 1
-to 10000. The amount is the sum of price times quantity in the products' minor
-units, never rounded. Every product must be priced in one currency. `currency`
+to 10000. The amount is the sum of price times quantity, with each product price in
+hundredths of the major unit, never rounded. Every product must be priced in one currency. `currency`
 is optional with `items`; when you send it, it must be that currency.
 `order_title` and `order_amount` are refused with `items`. The same `items` work
 on `cards.charge` (in place of `price`, `product` and `currency`) and on
@@ -243,9 +243,10 @@ and `CA` billing addresses, also pass the state fields the API requires:
 is trimmed and upper-cased before signing, so `us` and `US` are the same country.
 
 The answer's `amount` is the invoice total in hundredths of the currency's major
-unit (the `price` you send times 100), for every currency. It includes any fees
-your account passes on to the customer. The SDK returns it as the server sent it
-and converts nothing.
+unit (the `price` you send times 100, or the total of the `items`), for every
+currency. On `cards.charge` and `cards.complete_authentication` it includes any
+fees your account passes on to the customer. The SDK returns it as the server
+sent it and converts nothing.
 
 ### 3-D Secure on a stored card
 
@@ -288,8 +289,14 @@ when only one is set). A charge that sends neither never asks for 3-D Secure.
 
 The issuer's answer is a result, not an error: a charge that waits for the payer
 returns a `ChargeTokenAuthenticationRequired` (`requires_authentication` is
-`True`, on a 202 whose body carries `success: false`), and any other charge
-returns a `ChargeTokenResult` (`requires_authentication` is `False`). A charge the
+`True`) only for a 202 whose body carries `success: false`, the status
+`requires_authentication` and all five details of the step (`invoice_id`,
+`card_token`, `step_up_url`, `access_token` and `authentication_transaction_id`).
+Any other charge returns a `ChargeTokenResult` (`requires_authentication` is
+`False`). A step that lacks one of its five details, an answer that carries the
+status `requires_authentication` in any other form, and any other 202 raise
+`GetpayinChargeUnconfirmedError`; so does any 202 on `cards.complete_authentication`
+and `vcc.charge`. A charge the
 issuer declines, or an authentication that fails, raises `GetpayinApiError` with
 status `422` and the gateway's reason in `message`; it carries no invoice id, and
 `error.raw["reason_code"]` has the code. `charge` is retried only when you pass an
@@ -305,8 +312,9 @@ PCI obligations are those of a merchant that handles it. Confirm with your
 acquirer before you use it, and never log the request.
 
 The `vcc.charge` answer's `amount` is the invoice total in hundredths of the
-currency's major unit (the `price` you send times 100), for every currency. The
-SDK returns it as the server sent it and converts nothing.
+currency's major unit (the `price` you send times 100, or the total of the
+`items`), for every currency. It does not include fees passed on to the
+customer. The SDK returns it as the server sent it and converts nothing.
 
 ### Keeping the card on a payment the payer is already making
 
@@ -327,7 +335,7 @@ signed with the version 2 signature, which the SDK always sends.
 ```python
 beans = getpayin.products.create(
     name="Coffee beans 1 kg",
-    price=12345,  # an integer in minor units: 123.45. Never a decimal.
+    price=12345,  # an integer in hundredths of the major unit: 123.45. Never a decimal.
     currency="USD",
     description="Whole beans",
     unit="Box",  # the name of one of your units, in any case
@@ -642,7 +650,7 @@ Every failure is a subclass of `GetpayinError`:
 | `GetpayinIdempotencyKeyError`         | A `GetpayinApiError` for 422 under `idempotency_key`: the key was used for a different request. Send a new key.                                                                                                                                                                                              |
 | `GetpayinChargeAlreadySubmittedError` | A `GetpayinOutcomeUnknownError` for the 422 "This charge was already submitted with the same idempotency key.": the first attempt was recorded and its outcome is unknown. Check your records or the webhook before charging again.                                                                                     |
 | `GetpayinOutcomeUnknownError`         | A `GetpayinApiError` for a call that may have taken effect with no answer you can trust: a `payments.settle`, `payments.void`, `payments.reverse_authorization` or `payments.refund` that got a 2xx status with a body that is not a JSON object holding a `data` object, that is a `{"success": false}` envelope, or that holds a `data` object without `invoice_id` or `paid_status`, or with `null` for one (`status` is the real status), and the parent of `GetpayinChargeAlreadySubmittedError` and `GetpayinChargeUnconfirmedError`. Call `payments.check_status` or wait for the webhook before you try again. Nothing in this family is ever retried. |
-| `GetpayinChargeUnconfirmedError`      | A `GetpayinOutcomeUnknownError` for a `vcc.charge` 422 with `unconfirmed: true` (the bank did not answer, or an earlier attempt for the same card and amount is still unanswered), or for a `cards.charge`, `cards.complete_authentication` or `vcc.charge` that got a 2xx status with a body that is not a JSON object holding a `data` object, is a `{"success": false}` envelope (the 202 `requires_authentication` answer of `cards.charge` is returned, not raised), or holds a `data` object without `invoice_id`, `invoice_number`, `amount`, `currency` or `paid_status` (and `card_token`, except for `vcc.charge`) or holding `null` for one, or for a charge that got a 2xx status with a `data` object but without `success: true` (a 202 that is not the `requires_authentication` step is one). `status` is the real status in each case. The card may already be charged. It is not a decline. Check your records or the webhook before charging again.                      |
+| `GetpayinChargeUnconfirmedError`      | A `GetpayinOutcomeUnknownError` for a `vcc.charge` 422 with `unconfirmed: true` (the bank did not answer, or an earlier attempt for the same card and amount is still unanswered), or for a `cards.charge`, `cards.complete_authentication` or `vcc.charge` that got a 2xx status with a body that is not a JSON object holding a `data` object, is a `{"success": false}` envelope (only the 202 `requires_authentication` step of `cards.charge`, with all five of its details, is returned, not raised), or holds a `data` object without `invoice_id`, `invoice_number`, `amount`, `currency` or `paid_status` (and `card_token`, except for `vcc.charge`) or holding `null` for one, or for a charge that got a 2xx status with a `data` object but without `success: true` (a 202 that is not the `requires_authentication` step is one, and so is any 202 on `cards.complete_authentication` or `vcc.charge`, and a step that lacks one of its five details). `status` is the real status in each case. The card may already be charged. It is not a decline. Check your records or the webhook before charging again.                      |
 | `GetpayinValidationError`             | Raised before sending when the parameters cannot make a valid call (an idempotency key over 64 characters or not printable ASCII, a missing payer field, bad `items`, a product price that is not an integer). Carries `field`.                                                                              |
 | `GetpayinSignatureError`              | A webhook or return link signature did not verify.                                                                                                                                                                                                                                                           |
 | `GetpayinConnectionError`             | Any transport failure after the request was sent: a network error, a lost connection, a TLS error or a timeout, or a body cut off before its end (no usable HTTP response). For a call the SDK never retries, a connection error means the outcome is unknown: check before you try again.                                                                                                                                                                    |
@@ -698,14 +706,16 @@ floating-point ambiguity, **pass monetary amounts as strings** (e.g. `"10.50"`).
 Numbers are accepted and written in plain decimal notation (never with an
 exponent), but strings give you full control.
 
-Some money is an integer in minor units instead. A product `price` is one
-(`12345` is 123.45) and the SDK refuses a float, a string or a boolean. Money in
-statistics and in `recurring.pay_early` is in minor units too.
+Some money is an integer in hundredths of the major unit instead. A product
+`price` is one (`12345` is 123.45) and so is each price in `items`; the SDK
+refuses a float, a string or a boolean for a product `price`. Money in
+statistics and in `recurring.pay_early` is in minor units.
 
 The `amount` of a `cards.charge`, `cards.complete_authentication` or `vcc.charge`
 answer is an integer: the invoice total in hundredths of the currency's major unit
-(the `price` you send times 100), for every currency. On `cards.charge` it includes
-any fees your account passes on to the customer. `refund_amount` is in major units,
+(the `price` you send times 100, or the total of the `items`), for every
+currency. On `cards.charge` and `cards.complete_authentication` it includes any
+fees your account passes on to the customer, and on `vcc.charge` it does not. `refund_amount` is in major units,
 as the server sends it.
 
 ## Custom transport

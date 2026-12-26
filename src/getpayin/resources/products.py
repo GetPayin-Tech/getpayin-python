@@ -73,8 +73,8 @@ class Products:
     ) -> Product:
         """Create a product (``POST /api/v2/integration/products``).
 
-        ``price`` is an integer in minor units: ``12345`` is 123.45, and it is
-        never converted. A float, a string or a boolean is refused. ``unit`` is
+        ``price`` is an integer in hundredths of the major unit: ``12345`` is 123.45,
+        and it is never converted. A float, a string or a boolean is refused. ``unit`` is
         the name of one of your units, in any case; an unknown one is refused.
         ``images`` is up to 8 HTTPS URLs. ``external_reference`` is your own id,
         unique among your products.
@@ -265,8 +265,8 @@ def _assert_price(price: Any) -> None:
         or not 0 <= price <= _MAX_PRODUCT_PRICE
     ):
         raise GetpayinValidationError(
-            f"`price` must be a whole number of minor units from 0 to {_MAX_PRODUCT_PRICE}; "
-            "12345 is 123.45.",
+            "`price` must be a whole number of hundredths of the major unit from 0 to "
+            f"{_MAX_PRODUCT_PRICE}; 12345 is 123.45.",
             "price",
         )
 
