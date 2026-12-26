@@ -35,6 +35,7 @@ class Resource:
         unknown_outcome: type[GetpayinApiError] | None = None,
         bare_success: bool = False,
         confirm_success: bool = False,
+        required_fields: Sequence[str] = (),
     ) -> Any:
         body = build_signed_body(
             spec, params, self._config.public_token, self._config.hash_token
@@ -52,4 +53,5 @@ class Resource:
             unknown_outcome=unknown_outcome,
             bare_success=bare_success,
             confirm_success=confirm_success,
+            required_fields=required_fields,
         )

@@ -15,6 +15,9 @@ __all__ = ["Vcc"]
 Numeric = Union[int, float, str]
 Items = Sequence[Mapping[str, Any]]
 
+#: The ``data`` fields the server always sends for a successful raw-card charge.
+_VCC_FIELDS = ("invoice_id", "invoice_number", "amount", "currency", "paid_status")
+
 
 class Vcc(Resource):
     def charge(
@@ -64,8 +67,9 @@ class Vcc(Resource):
         :class:`~getpayin.GetpayinChargeUnconfirmedError`: the card may already be
         charged, so check your records or wait for the webhook before you charge
         again. A 2xx answer whose body is not a JSON object holding a ``data``
-        object, or is a ``{"success": false}`` envelope, raises the same error with the
-        real status. A repeated charge can
+        object, is a ``{"success": false}`` envelope, or has a ``data`` object that lacks
+        ``invoice_id``, ``invoice_number``, ``amount``, ``currency`` or ``paid_status``,
+        raises the same error with the real status. A repeated charge can
         also raise :class:`~getpayin.GetpayinChargeAlreadySubmittedError`. Neither
         is ever retried by the SDK.
         """
@@ -98,6 +102,7 @@ class Vcc(Resource):
             params,
             idempotency_key=idempotency_key,
             unknown_outcome=GetpayinChargeUnconfirmedError,
+            required_fields=_VCC_FIELDS,
         )
 
         return VccChargeResult(

@@ -19,6 +19,10 @@ __all__ = ["Payments"]
 
 Numeric = Union[int, float, str]
 
+#: The ``data`` fields the server always sends for a void, refund, settle and reversal.
+#: ``auth_code`` and ``refund_amount`` are sent too, but may be ``null``, so they stay optional.
+_PAYMENT_FIELDS = ("invoice_id", "paid_status")
+
 
 class Payments(Resource):
     def void(self, *, invoice_id: Numeric) -> PaymentResult:
@@ -26,7 +30,8 @@ class Payments(Resource):
 
         Never retried: the API does not read an ``Idempotency-Key`` here, so a
         replay could act twice. A 2xx answer whose body is not a JSON object holding a
-        ``data`` object, or is a ``{"success": false}`` envelope, raises
+        ``data`` object, is a ``{"success": false}`` envelope, or has a ``data`` object
+        without ``invoice_id`` or ``paid_status``, raises
         :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status: the void may have taken
         effect, so call :meth:`check_status` before you try again.
         """
@@ -35,6 +40,7 @@ class Payments(Resource):
                 PAYMENT_VOID,
                 {"invoice_id": invoice_id},
                 unknown_outcome=GetpayinOutcomeUnknownError,
+                required_fields=_PAYMENT_FIELDS,
             )
         )
 
@@ -51,16 +57,18 @@ class Payments(Resource):
         the same key with different terms is refused with 409. ``refund_amount``
         is returned as the server sends it, in major units (``10.5`` for a
         refund of ``"10.50"``), and is never rounded or cut. A 2xx answer whose
-        body is not a JSON object holding a ``data`` object, or is a
-        ``{"success": false}`` envelope, raises
-        :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status: the refund may have gone
-        through, so call :meth:`check_status` before you refund again.
+        body is not a JSON object holding a ``data`` object, is a
+        ``{"success": false}`` envelope, or has a ``data`` object without
+        ``invoice_id`` or ``paid_status``, raises
+        :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status:
+        the refund may have gone through, so call :meth:`check_status` before you refund again.
         """
         data = self._post(
             PAYMENT_REFUND,
             {"invoice_id": invoice_id, "amount": amount},
             idempotency_key=idempotency_key,
             unknown_outcome=GetpayinOutcomeUnknownError,
+            required_fields=_PAYMENT_FIELDS,
         )
 
         return RefundResult(
@@ -76,8 +84,9 @@ class Payments(Resource):
         Never retried: the API does not read an ``Idempotency-Key`` here, so a
         replay after a lost answer could capture twice. If the answer is lost,
         call :meth:`check_status` before you capture again. A 2xx answer whose body
-        is not a JSON object holding a ``data`` object, or is a
-        ``{"success": false}`` envelope, raises
+        is not a JSON object holding a ``data`` object, is a
+        ``{"success": false}`` envelope, or has a ``data`` object without
+        ``invoice_id`` or ``paid_status``, raises
         :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status
         for the same reason.
         """
@@ -86,6 +95,7 @@ class Payments(Resource):
                 PAYMENT_SETTLE,
                 {"invoice_id": invoice_id, "amount": amount},
                 unknown_outcome=GetpayinOutcomeUnknownError,
+                required_fields=_PAYMENT_FIELDS,
             )
         )
 
@@ -94,15 +104,17 @@ class Payments(Resource):
 
         Never retried: the API does not read an ``Idempotency-Key`` here.
         A 2xx answer whose body is not a JSON object holding a ``data`` object,
-        or is a ``{"success": false}`` envelope, raises
-        :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status: the reversal may have taken
-        effect, so call :meth:`check_status` before you try again.
+        is a ``{"success": false}`` envelope, or has a ``data`` object without
+        ``invoice_id`` or ``paid_status``, raises
+        :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status:
+        the reversal may have taken effect, so call :meth:`check_status` before you try again.
         """
         return _payment(
             self._post(
                 PAYMENT_REVERSE_AUTHORIZATION,
                 {"invoice_id": invoice_id},
                 unknown_outcome=GetpayinOutcomeUnknownError,
+                required_fields=_PAYMENT_FIELDS,
             )
         )
 

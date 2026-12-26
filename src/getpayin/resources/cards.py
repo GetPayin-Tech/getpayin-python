@@ -30,6 +30,17 @@ __all__ = ["Cards"]
 Numeric = Union[int, float, str]
 Items = Sequence[Mapping[str, Any]]
 
+#: The ``data`` fields the server always sends for a successful token charge, in
+#: ``tokens/charge`` and ``tokens/authentication/complete``.
+_CHARGE_FIELDS = (
+    "invoice_id",
+    "invoice_number",
+    "amount",
+    "currency",
+    "paid_status",
+    "card_token",
+)
+
 _CVV = re.compile(r"[0-9]{3,4}")
 
 
@@ -154,10 +165,13 @@ class Cards(Resource):
         records or the webhook before you charge again. A 2xx answer whose body is
         not a JSON object holding a ``data`` object, that is a ``{"success": false}``
         envelope (the 202 ``requires_authentication`` answer above is the only
-        exception), or that holds a ``data`` object without ``success`` true, raises :class:`~getpayin.GetpayinChargeUnconfirmedError`
-        with the real status: the charge may have gone through, so check before
-        you charge again. The SDK never retries a charge without an
-        ``idempotency_key``, and never retries either of those answers.
+        exception), that holds a ``data`` object without ``success`` true, or whose
+        ``data`` lacks ``invoice_id``, ``invoice_number``, ``amount``, ``currency``,
+        ``paid_status`` or ``card_token`` (or holds ``null`` for one), raises
+        :class:`~getpayin.GetpayinChargeUnconfirmedError` with the real status: the
+        charge may have gone through, so check before you charge again. The SDK
+        never retries a charge without an ``idempotency_key``, and never retries any
+        of those answers.
         """
         params = {
             "card_token": card_token,
@@ -195,6 +209,7 @@ class Cards(Resource):
             accept_statuses=(202,),
             unknown_outcome=GetpayinChargeUnconfirmedError,
             confirm_success=True,
+            required_fields=_CHARGE_FIELDS,
         )
 
         if isinstance(answer, dict) and answer.get("status") == "requires_authentication":
@@ -249,7 +264,9 @@ class Cards(Resource):
         :class:`~getpayin.ChargeTokenAuthenticationRequired` answer once the payer
         is back. A failed authentication raises :class:`~getpayin.GetpayinApiError`
         with status 422. A 2xx answer whose body is not a JSON object holding a
-        ``data`` object, or is a ``{"success": false}`` envelope, raises
+        ``data`` object, is a ``{"success": false}`` envelope, or has a ``data`` object
+        that lacks ``invoice_id``, ``invoice_number``, ``amount``, ``currency``,
+        ``paid_status`` or ``card_token``, raises
         :class:`~getpayin.GetpayinChargeUnconfirmedError` with the real status:
         the charge may have gone through. The call carries no idempotency key and the SDK does not
         retry it.
@@ -262,6 +279,7 @@ class Cards(Resource):
                 "authentication_transaction_id": authentication_transaction_id,
             },
             unknown_outcome=GetpayinChargeUnconfirmedError,
+            required_fields=_CHARGE_FIELDS,
         )
 
         return _to_charge_result(data)

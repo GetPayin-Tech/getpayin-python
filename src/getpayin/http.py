@@ -93,6 +93,7 @@ def execute(
     unknown_outcome: type[GetpayinApiError] | None = None,
     bare_success: bool = False,
     confirm_success: bool = False,
+    required_fields: Sequence[str] = (),
 ) -> Any:
     """Run a request and return the ``data`` payload of the success envelope.
 
@@ -119,6 +120,9 @@ def execute(
     ``confirm_success=True`` (with ``unknown_outcome``) raises that error, with the
     real status, for a 2xx answer that holds a ``data`` object but not ``success``
     true. An accepted status (202) is returned to the caller to read, as before.
+    ``required_fields`` (with ``unknown_outcome``) lists the ``data`` fields the
+    server always sends for the call: a 2xx answer whose ``data`` lacks one, or holds
+    ``null`` for it, raises that error with the real status.
     """
     _assert_idempotency_key(idempotency_key)
 
@@ -141,6 +145,7 @@ def execute(
                 unknown_outcome=unknown_outcome,
                 bare_success=bare_success,
                 confirm_success=confirm_success,
+                required_fields=required_fields,
             )
         except (GetpayinApiError, GetpayinConnectionError) as error:
             if attempt >= max_attempts or not _is_transient(error):
@@ -207,6 +212,7 @@ def _attempt_request(
     unknown_outcome: type[GetpayinApiError] | None = None,
     bare_success: bool = False,
     confirm_success: bool = False,
+    required_fields: Sequence[str] = (),
 ) -> Any:
     url = _build_url(config.base_url, path, query)
 
@@ -226,7 +232,14 @@ def _attempt_request(
         raise GetpayinConnectionError(f"Request to {path} failed.", cause=error) from error
 
     return _handle_response(
-        response, path, envelope, accept_statuses, unknown_outcome, bare_success, confirm_success
+        response,
+        path,
+        envelope,
+        accept_statuses,
+        unknown_outcome,
+        bare_success,
+        confirm_success,
+        required_fields,
     )
 
 
@@ -238,6 +251,7 @@ def _handle_response(
     unknown_outcome: type[GetpayinApiError] | None = None,
     bare_success: bool = False,
     confirm_success: bool = False,
+    required_fields: Sequence[str] = (),
 ) -> Any:
     parsed = _safe_json_parse(response.text)
     ok = 200 <= response.status < 300
@@ -263,6 +277,14 @@ def _handle_response(
     if ok and unknown_outcome is not None and _is_failure_envelope(parsed):
         raise _unreadable_success(response, parsed, unknown_outcome)
 
+    if (
+        ok
+        and unknown_outcome is not None
+        and _has_data(parsed, strict=True, envelope=False)
+        and _lacks_field(parsed["data"], required_fields)
+    ):
+        raise _unreadable_success(response, parsed, unknown_outcome)
+
     if ok and not _has_data(
         parsed, strict=unknown_outcome is not None, envelope=envelope
     ):
@@ -284,6 +306,11 @@ def _handle_response(
         return parsed["data"]
 
     return parsed
+
+
+def _lacks_field(data: Mapping[str, Any], required_fields: Sequence[str]) -> bool:
+    """Whether ``data`` lacks a field the server always sends, or holds ``null`` for it."""
+    return any(data.get(field) is None for field in required_fields)
 
 
 def _has_data(parsed: Any, *, strict: bool, envelope: bool) -> bool:
