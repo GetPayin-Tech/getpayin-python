@@ -64,7 +64,8 @@ class Vcc(Resource):
         :class:`~getpayin.GetpayinChargeUnconfirmedError`: the card may already be
         charged, so check your records or wait for the webhook before you charge
         again. A 2xx answer whose body is not a JSON object holding a ``data``
-        object raises the same error with the real status. A repeated charge can
+        object, or is a ``{"success": false}`` envelope, raises the same error with the
+        real status. A repeated charge can
         also raise :class:`~getpayin.GetpayinChargeAlreadySubmittedError`. Neither
         is ever retried by the SDK.
         """

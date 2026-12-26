@@ -26,8 +26,8 @@ class Payments(Resource):
 
         Never retried: the API does not read an ``Idempotency-Key`` here, so a
         replay could act twice. A 2xx answer whose body is not a JSON object holding a
-        ``data`` object raises
-        :class:`~getpayin.GetpayinOutcomeUnknownError`: the void may have taken
+        ``data`` object, or is a ``{"success": false}`` envelope, raises
+        :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status: the void may have taken
         effect, so call :meth:`check_status` before you try again.
         """
         return _payment(
@@ -51,8 +51,9 @@ class Payments(Resource):
         the same key with different terms is refused with 409. ``refund_amount``
         is returned as the server sends it, in major units (``10.5`` for a
         refund of ``"10.50"``), and is never rounded or cut. A 2xx answer whose
-        body is not a JSON object holding a ``data`` object raises
-        :class:`~getpayin.GetpayinOutcomeUnknownError`: the refund may have gone
+        body is not a JSON object holding a ``data`` object, or is a
+        ``{"success": false}`` envelope, raises
+        :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status: the refund may have gone
         through, so call :meth:`check_status` before you refund again.
         """
         data = self._post(
@@ -75,8 +76,9 @@ class Payments(Resource):
         Never retried: the API does not read an ``Idempotency-Key`` here, so a
         replay after a lost answer could capture twice. If the answer is lost,
         call :meth:`check_status` before you capture again. A 2xx answer whose body
-        is not a JSON object holding a ``data`` object raises
-        :class:`~getpayin.GetpayinOutcomeUnknownError`
+        is not a JSON object holding a ``data`` object, or is a
+        ``{"success": false}`` envelope, raises
+        :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status
         for the same reason.
         """
         return _payment(
@@ -91,9 +93,9 @@ class Payments(Resource):
         """Reverse an authorization hold (``POST /api/integration/reverse-authorization``).
 
         Never retried: the API does not read an ``Idempotency-Key`` here.
-        A 2xx answer whose body is not a JSON object holding a ``data`` object
-        raises
-        :class:`~getpayin.GetpayinOutcomeUnknownError`: the reversal may have taken
+        A 2xx answer whose body is not a JSON object holding a ``data`` object,
+        or is a ``{"success": false}`` envelope, raises
+        :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status: the reversal may have taken
         effect, so call :meth:`check_status` before you try again.
         """
         return _payment(

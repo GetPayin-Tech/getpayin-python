@@ -111,8 +111,8 @@ def execute(
     whole body, unparsed into ``data``. A charge that waits for the payer to
     authenticate answers 202 with ``success: false``. ``unknown_outcome`` names the
     error (a key of ``_UNKNOWN_OUTCOME_MESSAGES``) raised when a 2xx answer is not
-    a JSON object holding a ``data`` object, for a call that may have moved money;
-    its status is the real one.
+    a JSON object holding a ``data`` object, or is a ``success: false`` envelope,
+    for a call that may have moved money; its status is the real one.
     ``bare_success=True`` is for a call whose success answer carries no ``data``
     (``{"success": true, "message": ...}``): the whole body is returned, and a body
     that is not a JSON object with ``success`` true is still an error.
@@ -259,6 +259,9 @@ def _handle_response(
 
     if ok and bare_success and isinstance(parsed, dict) and parsed.get("success") is True:
         return parsed
+
+    if ok and unknown_outcome is not None and _is_failure_envelope(parsed):
+        raise _unreadable_success(response, parsed, unknown_outcome)
 
     if ok and not _has_data(
         parsed, strict=unknown_outcome is not None, envelope=envelope
