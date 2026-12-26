@@ -121,7 +121,9 @@ def execute(
     that is not a JSON object with ``success`` true is still an error.
     ``confirm_success=True`` (with ``unknown_outcome``) raises that error, with the
     real status, for a 2xx answer that holds a ``data`` object but not ``success``
-    true. An accepted status (202) is returned to the caller to read, as before.
+    true, and for any 202 the call does not list in ``accept_statuses``. A 202 that
+    is listed is returned to the caller to read only when it is the
+    ``requires_authentication`` step; any other listed 202 is raised too.
     ``required_fields`` (with ``unknown_outcome``) lists the ``data`` fields the
     server always sends for the call: a 2xx answer whose ``data`` lacks one, or holds
     ``null`` for it, raises that error with the real status.
@@ -289,7 +291,7 @@ def _handle_response(
         and unknown_outcome is not None
         and not accepted
         and _has_data(parsed, strict=True, envelope=False)
-        and parsed.get("success") is not True
+        and (parsed.get("success") is not True or response.status == 202)
     ):
         raise unknown_outcome(_UNCONFIRMED_MESSAGE, status=response.status, raw=parsed)
 

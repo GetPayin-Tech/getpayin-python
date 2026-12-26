@@ -158,6 +158,28 @@ class UnknownOutcomeTest(unittest.TestCase):
 
                 self.assertEqual(raised.exception.status, 202)
 
+    def test_a_202_with_a_paid_looking_body_is_unconfirmed_on_every_charge(self) -> None:
+        paid = {
+            "invoice_id": 7,
+            "invoice_number": "INV-7",
+            "amount": 100,
+            "currency": "USD",
+            "paid_status": "PAID",
+            "card_token": "tok_1",
+        }
+        envelope = {"success": True, "data": paid}
+
+        for name, call in CHARGES.items():
+            with self.subTest(call=name):
+                transport = FakeTransport(HttpResponse(status=202, text=json.dumps(envelope)))
+
+                with self.assertRaises(GetpayinChargeUnconfirmedError) as raised:
+                    call(make_client(transport))
+
+                self.assertEqual(raised.exception.status, 202)
+                self.assertEqual(raised.exception.raw, envelope)
+                self.assertEqual(len(transport.calls), 1)
+
     def test_a_cut_off_body_is_a_connection_error_and_a_never_retried_call_is_sent_once(
         self,
     ) -> None:
