@@ -193,6 +193,53 @@ class AuthenticationRequiredTest(unittest.TestCase):
 
         self.assertEqual(raised.exception.status, 202)
 
+    def test_a_202_step_without_an_object_of_details_says_it_lacks_its_details(self) -> None:
+        for label, extra in (
+            ("no data", {}),
+            ("list", {"data": [json.loads(CHALLENGE.text)["data"]]}),
+            ("string", {"data": "x"}),
+        ):
+            with self.subTest(data=label):
+                body = {"success": False, "status": "requires_authentication", **extra}
+                answer = HttpResponse(status=202, text=json.dumps(body))
+
+                with self.assertRaises(GetpayinChargeUnconfirmedError) as raised:
+                    _charge(answer, **AUTH)
+
+                self.assertEqual(raised.exception.status, 202)
+                self.assertEqual(raised.exception.raw, body)
+                self.assertIn("without its details", str(raised.exception))
+                self.assertNotIn("without the expected data", str(raised.exception))
+
+    def test_a_step_status_that_is_not_a_202_with_success_false_raises_with_the_real_status(
+        self,
+    ) -> None:
+        step = json.loads(CHALLENGE.text)["data"]
+        paid_with_step = dict(PAID, **step)
+
+        for status, body in (
+            (201, {"success": True, "status": "requires_authentication", "data": PAID}),
+            (201, {"success": True, "status": "requires_authentication", "data": paid_with_step}),
+            (201, {"success": True, "status": "requires_authentication", "data": step}),
+            (200, {"success": False, "status": "requires_authentication", "data": step}),
+            (202, {"success": True, "status": "requires_authentication", "data": step}),
+            (202, {"status": "requires_authentication", "data": step}),
+        ):
+            with self.subTest(status=status, body=body):
+                answer = HttpResponse(status=status, text=json.dumps(body))
+                transport = FakeTransport(answer, ok(PAID))
+
+                with self.assertRaises(GetpayinChargeUnconfirmedError) as raised:
+                    make_client(transport).cards.charge(**dict(BASE, idempotency_key="key-1"))
+
+                self.assertEqual(raised.exception.status, status)
+                self.assertEqual(raised.exception.raw, body)
+                self.assertIn("may have gone through", str(raised.exception))
+                self.assertEqual(len(transport.calls), 1)
+
+                if status != 202:
+                    self.assertNotIn("202 and", str(raised.exception))
+
     def test_a_step_with_a_detail_missing_or_null_is_an_unconfirmed_charge(self) -> None:
         fields = (
             "invoice_id",

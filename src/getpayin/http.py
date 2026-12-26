@@ -246,6 +246,27 @@ def _attempt_request(
         required_fields,
     )
 
+_STEP_MESSAGE = (
+    "The server asked for authentication without its details, or in an answer that is not "
+    "the 202 step, so the outcome is unknown and the charge may have gone through. Check "
+    "your records or wait for the webhook before you charge again."
+)
+
+
+def _misplaced_step(response: HttpResponse, parsed: Any, accept_statuses: Sequence[int]) -> bool:
+    """Tell whether an answer names the authentication step but is not a valid one.
+
+    The step is a 202 with ``success`` false, ``status`` ``requires_authentication``
+    and a ``data`` object. Any other 2xx answer that carries that status, or a 202
+    step with no ``data`` object, is unconfirmed.
+    """
+    if not isinstance(parsed, dict) or parsed.get("status") != "requires_authentication":
+        return False
+
+    genuine = response.status in accept_statuses and parsed.get("success") is False
+
+    return not genuine or not isinstance(parsed.get("data"), dict)
+
 
 def _is_unconfirmed_accepted(parsed: Any) -> bool:
     """Tell whether an accepted status answer is no authentication step.
@@ -272,6 +293,15 @@ def _handle_response(
     ok = 200 <= response.status < 300
 
     accepted = response.status in accept_statuses
+
+    if (
+        ok
+        and accept_statuses
+        and confirm_success
+        and unknown_outcome is not None
+        and _misplaced_step(response, parsed, accept_statuses)
+    ):
+        raise unknown_outcome(_STEP_MESSAGE, status=response.status, raw=parsed)
 
     if accepted and _has_data(parsed, strict=True, envelope=False):
         if (
