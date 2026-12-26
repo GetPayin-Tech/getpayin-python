@@ -41,6 +41,15 @@ _CHARGE_FIELDS = (
     "card_token",
 )
 
+#: The ``data`` fields the server always sends with a ``requires_authentication`` step.
+_STEP_FIELDS = (
+    "invoice_id",
+    "card_token",
+    "step_up_url",
+    "access_token",
+    "authentication_transaction_id",
+)
+
 _CVV = re.compile(r"[0-9]{3,4}")
 
 
@@ -311,8 +320,29 @@ def _to_charge_result(data: Mapping[str, Any]) -> ChargeTokenResult:
     )
 
 
+def _is_scalar(value: Any) -> bool:
+    return isinstance(value, (str, int, float)) and not isinstance(value, bool)
+
+
 def _to_authentication_required(answer: Mapping[str, Any]) -> ChargeTokenAuthenticationRequired:
+    """Read the authentication step, or raise when the server left its details out.
+
+    The step needs ``invoice_id``, ``card_token``, ``step_up_url``,
+    ``access_token`` and ``authentication_transaction_id``, each present and a
+    non-null string or number. A 202 that asks for authentication without them
+    cannot be completed, and the charge may have gone through, so it raises
+    :class:`~getpayin.GetpayinChargeUnconfirmedError` with status 202.
+    """
     data = answer["data"]
+
+    if not all(_is_scalar(data.get(field)) for field in _STEP_FIELDS):
+        raise GetpayinChargeUnconfirmedError(
+            "The server answered 202 and asked for authentication without its details, so "
+            "the outcome is unknown and the charge may have gone through. Check your "
+            "records or wait for the webhook before you charge again.",
+            status=202,
+            raw=answer,
+        )
 
     return ChargeTokenAuthenticationRequired(
         invoice_id=data["invoice_id"],

@@ -193,6 +193,34 @@ class AuthenticationRequiredTest(unittest.TestCase):
 
         self.assertEqual(raised.exception.status, 202)
 
+    def test_a_step_with_a_detail_missing_or_null_is_an_unconfirmed_charge(self) -> None:
+        fields = (
+            "invoice_id",
+            "card_token",
+            "step_up_url",
+            "access_token",
+            "authentication_transaction_id",
+        )
+
+        for field in fields:
+            for how in ("missing", "null", "list"):
+                with self.subTest(field=field, how=how):
+                    body = json.loads(CHALLENGE.text)
+
+                    if how == "missing":
+                        del body["data"][field]
+                    else:
+                        body["data"][field] = None if how == "null" else ["x"]
+
+                    answer = HttpResponse(status=202, text=json.dumps(body))
+
+                    with self.assertRaises(GetpayinChargeUnconfirmedError) as raised:
+                        _charge(answer, **AUTH)
+
+                    self.assertEqual(raised.exception.status, 202)
+                    self.assertEqual(raised.exception.raw, body)
+                    self.assertIn("without its details", str(raised.exception))
+
     def test_a_202_with_success_true_is_unconfirmed_whatever_its_data_holds(self) -> None:
         partial = {key: PAID[key] for key in ("invoice_id", "amount")}
 
