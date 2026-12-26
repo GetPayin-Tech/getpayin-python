@@ -120,11 +120,35 @@ class CountryStateBlockTest(unittest.TestCase):
                     self.assertEqual(sent, address["country"].strip().upper())
 
     def test_a_numeric_postal_code_counts_as_present(self) -> None:
-        transport = FakeTransport(ok(PAID, 201))
+        for call in CALLS:
+            for address in (
+                dict(country="US", us_state="NY", postal_code=10001),
+                dict(country="CA", canada_state="ON", postal_code=12345),
+            ):
+                with self.subTest(call=call, country=address["country"]):
+                    transport = FakeTransport(ok(PAID, 201))
 
-        _card(transport, country="US", us_state="NY", postal_code=10001)
+                    CALLS[call](transport, **address)
 
-        self.assertEqual(transport.sent()["postal_code"], "10001")
+                    self.assertEqual(transport.sent()["postal_code"], str(address["postal_code"]))
+
+    def test_a_float_postal_code_counts_as_present(self) -> None:
+        for call in CALLS:
+            with self.subTest(call=call):
+                transport = FakeTransport(ok(PAID, 201))
+
+                CALLS[call](transport, country="US", us_state="NY", postal_code=10001.0)
+
+                self.assertEqual(len(transport.calls), 1)
+
+    def test_a_boolean_postal_code_is_refused(self) -> None:
+        """A boolean is not a postal code: sent, `True` would sign as the text `1`."""
+        for call in CALLS:
+            for value in (True, False):
+                with self.subTest(call=call, value=value):
+                    self._refused(
+                        call, "postal_code", country="US", us_state="NY", postal_code=value
+                    )
 
     def test_other_countries_need_neither_field(self) -> None:
         for call in CALLS:
