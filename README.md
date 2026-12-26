@@ -242,9 +242,10 @@ and `CA` billing addresses, also pass the state fields the API requires:
 `us_state` + `postal_code` (US) or `canada_state` + `postal_code` (CA). `country`
 is trimmed and upper-cased before signing, so `us` and `US` are the same country.
 
-The answer's `amount` is an integer in minor units of its `currency` (`10000` is
-100.00 for a two-decimal currency), unlike the `price` you send, which is in major
-units. The SDK returns it as the server sent it and converts nothing.
+The answer's `amount` is the invoice total in hundredths of the currency's major
+unit (the `price` you send times 100), for every currency. It includes any fees
+your account passes on to the customer. The SDK returns it as the server sent it
+and converts nothing.
 
 ### 3-D Secure on a stored card
 
@@ -276,7 +277,7 @@ if charge.requires_authentication:
         invoice_id=charge.invoice_id,
         authentication_transaction_id=charge.authentication_transaction_id,
     )
-    # 4. paid.paid_status; paid.amount is an integer in minor units of paid.currency
+    # 4. paid.paid_status; paid.amount is the invoice total in hundredths of the major unit
 else:
     pass  # The issuer did not challenge: the card was charged.
 ```
@@ -303,9 +304,9 @@ security code in the call itself, so card data passes through your server and yo
 PCI obligations are those of a merchant that handles it. Confirm with your
 acquirer before you use it, and never log the request.
 
-The `vcc.charge` answer's `amount` is an integer in minor units of its `currency`
-(`10000` is 100.00 for a two-decimal currency), unlike the `price` you send, which
-is in major units. The SDK returns it as the server sent it and converts nothing.
+The `vcc.charge` answer's `amount` is the invoice total in hundredths of the
+currency's major unit (the `price` you send times 100), for every currency. The
+SDK returns it as the server sent it and converts nothing.
 
 ### Keeping the card on a payment the payer is already making
 
@@ -697,12 +698,15 @@ floating-point ambiguity, **pass monetary amounts as strings** (e.g. `"10.50"`).
 Numbers are accepted and written in plain decimal notation (never with an
 exponent), but strings give you full control.
 
-Product prices are the exception: `price` is an **integer in minor units**
+Some money is an integer in minor units instead. A product `price` is one
 (`12345` is 123.45) and the SDK refuses a float, a string or a boolean. Money in
-statistics and in `recurring.pay_early` is in minor units too. `refund_amount` is
-in major units, as the server sends it. The `amount` of a `cards.charge`,
-`cards.complete_authentication` or `vcc.charge` answer is an integer in minor
-units, though the `price` you send is in major units.
+statistics and in `recurring.pay_early` is in minor units too.
+
+The `amount` of a `cards.charge`, `cards.complete_authentication` or `vcc.charge`
+answer is an integer: the invoice total in hundredths of the currency's major unit
+(the `price` you send times 100), for every currency. On `cards.charge` it includes
+any fees your account passes on to the customer. `refund_amount` is in major units,
+as the server sends it.
 
 ## Custom transport
 
