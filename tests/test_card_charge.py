@@ -193,6 +193,23 @@ class AuthenticationRequiredTest(unittest.TestCase):
 
         self.assertEqual(raised.exception.status, 202)
 
+    def test_a_202_with_success_true_is_unconfirmed_whatever_its_data_holds(self) -> None:
+        partial = {key: PAID[key] for key in ("invoice_id", "amount")}
+
+        for label, data in (("full", PAID), ("partial", partial)):
+            with self.subTest(data=label):
+                envelope = {"success": True, "data": data}
+                answer = HttpResponse(status=202, text=json.dumps(envelope))
+                transport = FakeTransport(answer, ok(PAID))
+
+                with self.assertRaises(GetpayinChargeUnconfirmedError) as raised:
+                    make_client(transport).cards.charge(**dict(BASE, idempotency_key="key-1"))
+
+                self.assertEqual(raised.exception.status, 202)
+                self.assertEqual(raised.exception.raw, envelope)
+                self.assertIn("may have gone through", str(raised.exception))
+                self.assertEqual(len(transport.calls), 1)
+
     def test_a_data_object_without_success_true_is_unconfirmed_with_the_real_status(self) -> None:
         for status in (200, 201, 202):
             for envelope in ({"data": PAID}, {"success": False, "data": PAID}):

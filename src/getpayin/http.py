@@ -243,6 +243,17 @@ def _attempt_request(
     )
 
 
+def _is_unconfirmed_accepted(parsed: Any) -> bool:
+    """Tell whether an accepted status answer is no authentication step.
+
+    A charge that must be confirmed accepts a 202 only as the
+    ``requires_authentication`` step. Any other 202 holding ``data`` is
+    unconfirmed, whatever its ``success`` says, so a paid-looking body is not
+    read as a paid charge.
+    """
+    return bool(parsed.get("status") != "requires_authentication")
+
+
 def _handle_response(
     response: HttpResponse,
     path: str,
@@ -259,6 +270,15 @@ def _handle_response(
     accepted = response.status in accept_statuses
 
     if accepted and _has_data(parsed, strict=True, envelope=False):
+        if (
+            confirm_success
+            and unknown_outcome is not None
+            and _is_unconfirmed_accepted(parsed)
+        ):
+            raise unknown_outcome(
+                _UNCONFIRMED_MESSAGE, status=response.status, raw=parsed
+            )
+
         return parsed
 
     if (
