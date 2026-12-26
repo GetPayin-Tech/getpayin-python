@@ -156,7 +156,9 @@ class GetpayinOutcomeUnknownError(GetpayinApiError):
 
     A ``payments.settle``, ``payments.void``, ``payments.reverse_authorization``
     or ``payments.refund`` answered 2xx with a body that is not a JSON object
-    holding a ``data`` object. The server accepted the request, so the operation
+    holding a ``data`` object, is a ``{"success": false}`` envelope, or holds a
+    ``data`` object that lacks a field the call always gets (or holds ``null``
+    for it). The server accepted the request, so the operation
     may have taken effect. ``status`` is the real HTTP status. It is not a
     failure. A charge raises the subclasses :class:`GetpayinChargeUnconfirmedError`
     and :class:`GetpayinChargeAlreadySubmittedError`.
@@ -193,10 +195,13 @@ class GetpayinChargeUnconfirmedError(GetpayinOutcomeUnknownError):
     (the server also gives it the code ``charge_unconfirmed``). Or
     ``cards.charge``, ``cards.complete_authentication`` or ``vcc.charge`` is
     answered with a 2xx status and a body that is not a JSON object holding a
-    ``data`` object; ``status`` is then the real 2xx status. Or ``cards.charge``
-    is answered with a 2xx status and a ``data`` object but without ``success``
-    true (a 202 that does not ask for authentication is one); ``status`` is the
-    real status.
+    ``data`` object, is a ``{"success": false}`` envelope (the 202
+    ``requires_authentication`` step of ``cards.charge`` is returned, not
+    raised), or holds a ``data`` object that lacks a required field or holds
+    ``null`` for one; ``status`` is then the real 2xx status. Or one of those
+    three charges is answered with a 2xx status and a ``data`` object but
+    without ``success`` true (a ``cards.charge`` 202 that is not the
+    ``requires_authentication`` step is one); ``status`` is the real status.
 
     The bank never answered, or an earlier attempt for the same card and amount
     is still unanswered, so the card may already have been charged. It is not a

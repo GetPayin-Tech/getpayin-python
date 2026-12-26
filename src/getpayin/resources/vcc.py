@@ -68,10 +68,11 @@ class Vcc(Resource):
         charged, so check your records or wait for the webhook before you charge
         again. A 2xx answer whose body is not a JSON object holding a ``data``
         object, is a ``{"success": false}`` envelope, or has a ``data`` object that lacks
-        ``invoice_id``, ``invoice_number``, ``amount``, ``currency`` or ``paid_status``,
-        raises the same error with the real status. A repeated charge can
-        also raise :class:`~getpayin.GetpayinChargeAlreadySubmittedError`. Neither
-        is ever retried by the SDK.
+        ``invoice_id``, ``invoice_number``, ``amount``, ``currency`` or ``paid_status``
+        (or holds ``null`` for one), raises the same error with the real status. A
+        repeated charge can also raise
+        :class:`~getpayin.GetpayinChargeAlreadySubmittedError`. Neither is ever
+        retried by the SDK.
         """
         params = {
             "first_name": first_name,

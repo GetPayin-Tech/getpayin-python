@@ -266,7 +266,7 @@ class Cards(Resource):
         with status 422. A 2xx answer whose body is not a JSON object holding a
         ``data`` object, is a ``{"success": false}`` envelope, or has a ``data`` object
         that lacks ``invoice_id``, ``invoice_number``, ``amount``, ``currency``,
-        ``paid_status`` or ``card_token``, raises
+        ``paid_status`` or ``card_token`` (or holds ``null`` for one), raises
         :class:`~getpayin.GetpayinChargeUnconfirmedError` with the real status:
         the charge may have gone through. The call carries no idempotency key and the SDK does not
         retry it.

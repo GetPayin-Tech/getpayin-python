@@ -31,7 +31,7 @@ class Payments(Resource):
         Never retried: the API does not read an ``Idempotency-Key`` here, so a
         replay could act twice. A 2xx answer whose body is not a JSON object holding a
         ``data`` object, is a ``{"success": false}`` envelope, or has a ``data`` object
-        without ``invoice_id`` or ``paid_status``, raises
+        without ``invoice_id`` or ``paid_status`` (or holding ``null`` for one), raises
         :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status: the void may have taken
         effect, so call :meth:`check_status` before you try again.
         """
@@ -59,7 +59,7 @@ class Payments(Resource):
         refund of ``"10.50"``), and is never rounded or cut. A 2xx answer whose
         body is not a JSON object holding a ``data`` object, is a
         ``{"success": false}`` envelope, or has a ``data`` object without
-        ``invoice_id`` or ``paid_status``, raises
+        ``invoice_id`` or ``paid_status`` (or holding ``null`` for one), raises
         :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status:
         the refund may have gone through, so call :meth:`check_status` before you refund again.
         """
@@ -86,7 +86,7 @@ class Payments(Resource):
         call :meth:`check_status` before you capture again. A 2xx answer whose body
         is not a JSON object holding a ``data`` object, is a
         ``{"success": false}`` envelope, or has a ``data`` object without
-        ``invoice_id`` or ``paid_status``, raises
+        ``invoice_id`` or ``paid_status`` (or holding ``null`` for one), raises
         :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status
         for the same reason.
         """
@@ -105,7 +105,7 @@ class Payments(Resource):
         Never retried: the API does not read an ``Idempotency-Key`` here.
         A 2xx answer whose body is not a JSON object holding a ``data`` object,
         is a ``{"success": false}`` envelope, or has a ``data`` object without
-        ``invoice_id`` or ``paid_status``, raises
+        ``invoice_id`` or ``paid_status`` (or holding ``null`` for one), raises
         :class:`~getpayin.GetpayinOutcomeUnknownError` with the real status:
         the reversal may have taken effect, so call :meth:`check_status` before you try again.
         """

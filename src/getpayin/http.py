@@ -49,7 +49,9 @@ _CHARGE_ALREADY_SUBMITTED_MESSAGE = (
 )
 
 #: The message for a success status whose body is not a JSON object holding a
-#: ``data`` object, by the error that carries it. The answer cannot be read, so
+#: ``data`` object, is a ``{"success": false}`` envelope, or holds a ``data``
+#: object that lacks a required field or holds ``null`` for it, by the error that
+#: carries it. The answer cannot be read, so
 #: the call may have taken effect. The error keeps the real status, and the call
 #: is never retried.
 _UNKNOWN_OUTCOME_MESSAGES: dict[type[GetpayinApiError], str] = {
