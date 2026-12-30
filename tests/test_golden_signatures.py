@@ -103,12 +103,12 @@ class GoldenSignatureTest(unittest.TestCase):
                     GetpayinClient(public_token="p", hash_token=hash_token)._config
                 )
                 payload = dict(case["input"], signature=case["expected"])
-                event = webhooks.verify(payload)
-                self.assertTrue(webhooks.is_valid(payload))
+                event = webhooks.verify(payload, require_signature_v2=False)
+                self.assertTrue(webhooks.is_valid(payload, require_signature_v2=False))
                 self.assertEqual(event.raw["signature"], case["expected"])
 
                 tampered = dict(payload, signature="AAAA")
-                self.assertFalse(webhooks.is_valid(tampered))
+                self.assertFalse(webhooks.is_valid(tampered, require_signature_v2=False))
 
 
 if __name__ == "__main__":

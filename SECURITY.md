@@ -24,6 +24,6 @@ This SDK is **server-side only**.
 
 ## Things this SDK does not do for you
 
-- **Webhook replay protection.** GetPayIn webhook signatures carry no timestamp or nonce, so a valid payload stays valid forever. Signature verification proves authenticity, not freshness. Pair `webhooks.verify()` with your own idempotency keyed on `invoice_id`.
-- **PCI scope reduction.** `vcc.charge` and `cards.tokenize` accept raw PAN and CVV. Sending real card data through your server puts that server in PCI scope. Prefer the hosted checkout (`invoices.create`) or card tokens where possible.
-- **Error redaction.** `GetpayinApiError.raw` holds the API's response body verbatim so failures stay debuggable. If you forward errors to a third-party log or APM, review what that body can contain for your integration.
+- **Webhook freshness.** GetPayIn webhook signatures carry no timestamp or nonce, so a valid payload stays valid forever. Signature verification proves authenticity, not freshness. Pair `webhooks.verify()` with your own idempotency keyed on `invoice_id` and `event`: each partial refund of an invoice is its own webhook.
+- **PCI scope reduction.** `vcc.charge` accepts raw PAN and CVV. Sending real card data through your server puts that server in PCI scope. Prefer the hosted checkout (`invoices.create`) or card tokens where possible.
+- **Error redaction.** If your error tracker records local variables, set it to leave out values named `hash_token`. `GetpayinApiError.raw` holds the API's response body verbatim so failures stay debuggable. If you forward errors to a third-party log or APM, review what that body can contain for your integration.

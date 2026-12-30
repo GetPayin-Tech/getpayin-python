@@ -517,10 +517,14 @@ Every delivery carries two signatures, and `verify` checks the stronger one:
 - `signature_v2` signs every field by name, **together with the event name**. It is
   checked whenever it is present, and a mismatch is never retried against the
   older signature.
-- `signature` (version 1) does not cover the event name. Version 1 is checked only
-  when `signature_v2` is absent, and only against the exact shape the server sends
-  (`success` is `0` or `1`, `invoice_id` is a whole number, `invoice_status` is one
-  of the known statuses).
+- `signature` (version 1) does not cover the event name. A delivery with no
+  `signature_v2` is refused by default. Pass `require_signature_v2=False` to accept
+  one: it is then checked against version 1, and only against the exact shape the
+  server sends (`success` is `0` or `1`, `invoice_id` is a whole number,
+  `invoice_status` is one of the known statuses).
+
+A body that is not JSON, is not a JSON object, is not UTF-8 or is nested too deeply
+makes `verify` raise `GetpayinSignatureError`, and `is_valid` return `False`.
 
 ```python
 from flask import Flask, request, abort
@@ -532,21 +536,22 @@ app = Flask(__name__)
 @app.post("/webhooks/getpayin")
 def webhook():
     try:
-        event = getpayin.webhooks.verify(request.get_data(), require_signature_v2=True)
+        event = getpayin.webhooks.verify(request.get_data())
     except GetpayinSignatureError:
         abort(400)
     # event.event, event.invoice_id, event.success, event.external_reference, ...
     return "", 200
 ```
 
-Pass `require_signature_v2=True` once your deliveries carry `signature_v2`, so that
-every delivery you accept has its event name authenticated.
+`verify` and `is_valid` require `signature_v2` by default, so every delivery you
+accept has its event name authenticated. Pass `require_signature_v2=False` only if
+your integration does not send `signature_v2`.
 
 What you can rely on in the result:
 
 - `event.signature_version` is `2` or `1`. At **version 2**, every field the
   signature covers is verified, `event` included.
-- At **version 1**, only `success`, `invoice_id` and `invoice_status` are verified.
+- At **version 1** (only with `require_signature_v2=False`), only `success`, `invoice_id` and `invoice_status` are verified.
   `event` and `message` are `None`; the name and text the payload claims are on
   `unverified_event` and `unverified_message`. Everything else stays on `raw` and
   is not authenticated.
@@ -626,9 +631,8 @@ signed, and verified under `signature_v2`. Under version 1 only `success`,
 `invoice_id` and `invoice_status` are: `message` is `None` and the text the link
 claims is on `unverified_message`. `state` is returned unsigned for your own check:
 `expected_state` makes that check for you. Other fields on the link are not
-verified, so act on the webhook for anything beyond the outcome. A link that carries `signature_v2` must verify under it. Unlike
-`webhooks.verify`, a return link that carries none is refused by default, because
-version 2 is the stronger check; pass `require_signature_v2=False` to accept a
+verified, so act on the webhook for anything beyond the outcome. A link that carries `signature_v2` must verify under it. A
+return link that carries none is refused by default, as with `webhooks.verify`; pass `require_signature_v2=False` to accept a
 version 1 link.
 
 To skip the `state` check, leave `expected_state` out. Passing it as `None` or as an

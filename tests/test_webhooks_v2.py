@@ -45,7 +45,7 @@ class GoldenWebhookTest(unittest.TestCase):
                 self.assertTrue(WEBHOOKS.is_valid(payload))
 
             with self.subTest(case=case["name"], version=1):
-                self.assertTrue(WEBHOOKS.is_valid(without_v2(payload)))
+                self.assertTrue(WEBHOOKS.is_valid(without_v2(payload), require_signature_v2=False))
 
     def test_every_server_webhook_verifies_from_raw_json_text_and_bytes(self) -> None:
         payload = golden_webhook("invoice.paid, message null")
@@ -87,17 +87,18 @@ class VersionTwoTest(unittest.TestCase):
         self.assertFalse(WEBHOOKS.is_valid(dict(payload, signature_v2="")))
         self.assertFalse(WEBHOOKS.is_valid(dict(payload, signature_v2=7)))
 
-    def test_a_null_signature_v2_is_absent_and_require_refuses_it(self) -> None:
+    def test_a_null_signature_v2_counts_as_absent(self) -> None:
         payload = dict(golden_webhook("invoice.paid, message null"), signature_v2=None)
 
-        self.assertTrue(WEBHOOKS.is_valid(payload))
-        self.assertFalse(WEBHOOKS.is_valid(payload, require_signature_v2=True))
+        self.assertTrue(WEBHOOKS.is_valid(payload, require_signature_v2=False))
+        self.assertFalse(WEBHOOKS.is_valid(payload))
 
-    def test_require_signature_v2_refuses_a_delivery_without_it(self) -> None:
+    def test_a_delivery_without_signature_v2_is_refused_unless_version_1_is_allowed(self) -> None:
         payload = golden_webhook("invoice.paid, message null")
 
-        self.assertTrue(WEBHOOKS.is_valid(without_v2(payload)))
-        self.assertFalse(WEBHOOKS.is_valid(without_v2(payload), require_signature_v2=True))
+        self.assertFalse(WEBHOOKS.is_valid(without_v2(payload)))
+        self.assertTrue(WEBHOOKS.is_valid(without_v2(payload), require_signature_v2=False))
+        self.assertTrue(WEBHOOKS.is_valid(payload))
         self.assertTrue(WEBHOOKS.is_valid(payload, require_signature_v2=True))
 
     def test_the_unsigned_fields_may_change(self) -> None:
@@ -152,7 +153,9 @@ class VersionTwoTest(unittest.TestCase):
         self.assertEqual(event.external_reference, "1057")
 
     def test_the_refund_extras_are_not_read_from_a_version_1_delivery(self) -> None:
-        event = WEBHOOKS.verify(without_v2(golden_webhook("invoice.refunded")))
+        event = WEBHOOKS.verify(
+            without_v2(golden_webhook("invoice.refunded")), require_signature_v2=False
+        )
 
         self.assertIsNone(event.refund_amount)
         self.assertIsNone(event.refund_currency)
@@ -237,7 +240,10 @@ class VersionOneTest(unittest.TestCase):
         return dict(core, event="invoice.paid", signature=build_signature(values, HASH_TOKEN))
 
     def test_only_the_three_shaped_fields_are_vouched_for(self) -> None:
-        event = WEBHOOKS.verify(without_v2(golden_webhook("subscription.charged, mandate block")))
+        event = WEBHOOKS.verify(
+            without_v2(golden_webhook("subscription.charged, mandate block")),
+            require_signature_v2=False,
+        )
 
         self.assertEqual(event.signature_version, 1)
         self.assertIsNone(event.event)
@@ -259,15 +265,17 @@ class VersionOneTest(unittest.TestCase):
             payload["signature"],
             build_signature(["1", "4512", "PAID", "Payment successful", "1057"], HASH_TOKEN),
         )
-        self.assertTrue(WEBHOOKS.is_valid(payload))
-        self.assertFalse(WEBHOOKS.is_valid(dict(payload, external_reference="1058")))
+        self.assertTrue(WEBHOOKS.is_valid(payload, require_signature_v2=False))
+        changed = dict(payload, external_reference="1058")
+
+        self.assertFalse(WEBHOOKS.is_valid(changed, require_signature_v2=False))
 
     def test_a_mandate_reference_keeps_its_own_slot(self) -> None:
         payload = without_v2(
             golden_webhook("subscription.charged, mandate without a reference and the invoice")
         )
 
-        self.assertTrue(WEBHOOKS.is_valid(payload))
+        self.assertTrue(WEBHOOKS.is_valid(payload, require_signature_v2=False))
 
     def test_a_shape_the_server_never_sends_is_refused_despite_a_matching_signature(self) -> None:
         changes = {
@@ -285,20 +293,25 @@ class VersionOneTest(unittest.TestCase):
 
         for label, change in changes.items():
             with self.subTest(label):
-                self.assertFalse(WEBHOOKS.is_valid(self._v1(**change)))
+                self.assertFalse(WEBHOOKS.is_valid(self._v1(**change), require_signature_v2=False))
 
-        self.assertTrue(WEBHOOKS.is_valid(self._v1()))
+        self.assertTrue(WEBHOOKS.is_valid(self._v1(), require_signature_v2=False))
 
     def test_the_held_payment_statuses_are_accepted(self) -> None:
         for status in ("AUTHORIZED", "CAPTURED", "VOIDED", "PARTIALLY_REFUNDED"):
             with self.subTest(status=status):
-                self.assertTrue(WEBHOOKS.is_valid(self._v1(invoice_status=status, message=None)))
+                payload = self._v1(invoice_status=status, message=None)
+
+                self.assertTrue(WEBHOOKS.is_valid(payload, require_signature_v2=False))
 
     def test_a_value_that_is_not_a_scalar_is_a_signature_failure_not_a_crash(self) -> None:
         payload = without_v2(golden_webhook("subscription.charged, mandate block"))
 
-        self.assertFalse(WEBHOOKS.is_valid(dict(payload, mandate_id={"a": 1})))
-        self.assertFalse(WEBHOOKS.is_valid(dict(payload, mandate_id=float("nan"))))
+        nested = dict(payload, mandate_id={"a": 1})
+        not_a_number = dict(payload, mandate_id=float("nan"))
+
+        self.assertFalse(WEBHOOKS.is_valid(nested, require_signature_v2=False))
+        self.assertFalse(WEBHOOKS.is_valid(not_a_number, require_signature_v2=False))
 
 
 class HashTokenOverrideTest(unittest.TestCase):
@@ -378,6 +391,34 @@ class UnencodableTextTest(unittest.TestCase):
         for label, payload in cases.items():
             with self.subTest(label):
                 with self.assertRaises(GetpayinSignatureError):
-                    WEBHOOKS.verify(payload)
+                    WEBHOOKS.verify(payload, require_signature_v2=False)
 
-                self.assertFalse(WEBHOOKS.is_valid(payload))
+                self.assertFalse(WEBHOOKS.is_valid(payload, require_signature_v2=False))
+
+
+class UnreadableBodyTest(unittest.TestCase):
+    """A body that cannot be read as a JSON object is a signature failure."""
+
+    def bodies(self) -> dict[str, Any]:
+        return {
+            "text that is not JSON": "{not json",
+            "an empty string": "",
+            "a JSON list": "[1, 2]",
+            "a JSON string": '"text"',
+            "a JSON number": "7",
+            "JSON null": "null",
+            "bytes that are not UTF-8": b"\xff\xfe{}",
+            "JSON nested too deeply": "[" * 100000,
+            "an object nested too deeply": '{"a":' * 100000,
+        }
+
+    def test_verify_raises_a_signature_error(self) -> None:
+        for label, body in self.bodies().items():
+            with self.subTest(label):
+                with self.assertRaises(GetpayinSignatureError):
+                    WEBHOOKS.verify(body)
+
+    def test_is_valid_returns_false(self) -> None:
+        for label, body in self.bodies().items():
+            with self.subTest(label):
+                self.assertFalse(WEBHOOKS.is_valid(body))

@@ -99,7 +99,7 @@ class Webhooks:
         payload: WebhookInput,
         *,
         hash_token: str | None = None,
-        require_signature_v2: bool = False,
+        require_signature_v2: bool = True,
     ) -> WebhookEvent:
         """Verify a webhook and return the parsed event.
 
@@ -107,14 +107,18 @@ class Webhooks:
         :class:`GetpayinSignatureError` if the signature is missing or does not
         match.
 
-        When the payload carries ``signature_v2`` it must verify, and a mismatch
-        is never retried against version 1. Only a payload with no
-        ``signature_v2`` is checked against ``signature``; that result has
-        ``signature_version`` 1, leaves ``event`` as ``None`` (the name is not
-        authenticated by version 1, see ``unverified_event``) and vouches only
-        for ``success``, ``invoice_id`` and ``invoice_status``; ``message`` is on
-        ``unverified_message``. Pass ``require_signature_v2=True`` to refuse such
-        a payload altogether.
+        A payload must carry a ``signature_v2`` that verifies; a payload without
+        one is refused. When the payload carries ``signature_v2`` and it does
+        not match, it is never retried against version 1. Pass
+        ``require_signature_v2=False`` to accept a payload with no
+        ``signature_v2``: it is then checked against ``signature``, and that
+        result has ``signature_version`` 1, leaves ``event`` as ``None`` (the
+        name is not covered by version 1, see ``unverified_event``) and vouches
+        only for ``success``, ``invoice_id`` and ``invoice_status``;
+        ``message`` is on ``unverified_message``.
+
+        A body that is not JSON, is not a JSON object, is not UTF-8 or is nested
+        too deeply raises :class:`GetpayinSignatureError`.
 
         ``hash_token`` overrides the client's token (for example to verify a
         webhook for a different integration); an empty value is refused with
@@ -166,9 +170,9 @@ class Webhooks:
         payload: WebhookInput,
         *,
         hash_token: str | None = None,
-        require_signature_v2: bool = False,
+        require_signature_v2: bool = True,
     ) -> bool:
-        """Non-throwing variant of :meth:`verify`."""
+        """Non-throwing variant of :meth:`verify`, with the same defaults."""
         try:
             self.verify(
                 payload, hash_token=hash_token, require_signature_v2=require_signature_v2
@@ -274,11 +278,11 @@ class Webhooks:
         try:
             raw = payload.decode("utf-8") if isinstance(payload, bytes) else payload
             decoded = json.loads(raw)
-        except ValueError as error:
-            raise GetpayinError("Webhook payload is not valid JSON.", cause=error) from error
+        except (ValueError, RecursionError, TypeError) as error:
+            raise GetpayinSignatureError("Webhook payload is not valid JSON.") from error
 
         if not isinstance(decoded, dict):
-            raise GetpayinError("Webhook payload must decode to a JSON object.")
+            raise GetpayinSignatureError("Webhook payload must decode to a JSON object.")
 
         return decoded
 

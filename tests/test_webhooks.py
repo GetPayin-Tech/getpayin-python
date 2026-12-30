@@ -2,7 +2,7 @@ import json
 import unittest
 
 from getpayin import GetpayinClient
-from getpayin.errors import GetpayinError, GetpayinSignatureError
+from getpayin.errors import GetpayinSignatureError
 from getpayin.signature import build_signature, build_signature_v2
 from getpayin.types import WebhookEventType
 
@@ -140,8 +140,8 @@ class WebhooksTest(unittest.TestCase):
         # Overriding with the correct secret verifies.
         self.assertTrue(self.client.webhooks.is_valid(payload, hash_token="other_secret"))
 
-    def test_invalid_json_raises_getpayin_error(self) -> None:
-        with self.assertRaises(GetpayinError):
+    def test_invalid_json_raises_a_signature_error(self) -> None:
+        with self.assertRaises(GetpayinSignatureError):
             self.client.webhooks.verify("{not json")
 
     def test_card_token_created_exposes_the_saved_card(self) -> None:
