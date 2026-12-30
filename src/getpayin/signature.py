@@ -1,7 +1,7 @@
-"""HMAC-SHA256 signing primitive, byte-compatible with the server.
+"""HMAC-SHA256 signing primitive, byte-compatible with GetPayIn.
 
-Mirrors ``ExternalPaymentIntegration::buildSignatureString()`` on the server:
-``base64_encode(hash_hmac('sha256', implode('', $data), $hashToken, true))``.
+HMAC-SHA256 over the signed values joined with no separator, base64-encoded: the
+same signature GetPayIn computes.
 """
 
 from __future__ import annotations

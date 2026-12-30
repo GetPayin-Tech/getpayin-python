@@ -49,7 +49,8 @@ products and customers calls sign with version 2 only.
 `tests/golden-signatures.json` (version 1) is shared with the JS SDK and generated
 by PHP using the same signing primitive as GetPayIn.
 `tests/golden-signatures-v2.json` holds the version 2 vectors for every request,
-webhook and return link. GetPayIn produces both files, so do not edit them by hand.
+webhook and return link. GetPayIn produces both files with its own signing code, so
+do not edit them by hand.
 
 They are what prove the Python, JS and PHP implementations agree byte-for-byte.
 
@@ -63,7 +64,7 @@ file, and no case may be skipped.
 **Adding a field to an endpoint without adding a golden case means that field's
 position is untested.**
 
-## Webhooks sign by opt-out — the mirror-image trap
+## Webhooks: which fields are signed
 
 Requests sign exactly the fields `_field_orders.py` lists. Webhooks work the other
 way round. GetPayIn signs every field of a webhook except `signature`,

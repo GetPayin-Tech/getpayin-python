@@ -6,7 +6,7 @@ documented field order of the endpoint, minus ``token``/``signature``, and minus
 ``payment_mode`` which is sent but not signed). Getting this order right is the
 whole job of the SDK.
 
-Rules encoded here, mirroring the server:
+Rules encoded here, matching GetPayIn:
 
 * Absent optional fields (``None`` at call time) are skipped entirely,
   contributing nothing to the body or the signature.

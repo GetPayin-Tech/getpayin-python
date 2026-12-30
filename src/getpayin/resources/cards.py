@@ -137,7 +137,7 @@ class Cards(Resource):
         authentication_challenge: str | None = None,
         idempotency_key: str | None = None,
     ) -> ChargeTokenResult | ChargeTokenAuthenticationRequired:
-        """Charge a previously vaulted card (``POST /api/v2/integration/tokens/charge``).
+        """Charge a previously saved card (``POST /api/v2/integration/tokens/charge``).
 
         ``initiator`` is ``"merchant"`` or ``"customer"``. The cardholder name
         and the billing address are optional. Pass ``items`` (saved products,

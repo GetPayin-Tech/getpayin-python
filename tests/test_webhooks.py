@@ -115,7 +115,7 @@ class WebhooksTest(unittest.TestCase):
         self.assertEqual(event.subscription_status, "active")
         self.assertEqual(event.auth_code, "A1")
 
-    def test_tampered_payload_rejected(self) -> None:
+    def test_payload_with_a_changed_field_is_rejected(self) -> None:
         payload = _signed(
             {"event": "invoice.paid", "success": 1, "invoice_id": 1, "invoice_status": "PAID", "message": "ok"}
         )

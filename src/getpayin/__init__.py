@@ -1,4 +1,4 @@
-"""Official Python SDK for the GetPayIn / GetPayIn payment integration API.
+"""Official Python SDK for the GetPayIn payment integration API.
 
 Wraps every integration endpoint (checkouts, payment operations, card tokens,
 recurring mandates) and computes the order-sensitive HMAC-SHA256 signatures for
