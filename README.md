@@ -96,7 +96,8 @@ Then embed the returned checkout URL on your page. The `<iframe>` needs `allow="
 
 Pass your own id as `external_reference` (a string of at most 255 characters). It
 comes back on every webhook and return link for the payment, **inside their
-signatures**, so you can find the order by it without keeping the invoice id.
+signatures**: `signature_v2` covers it on both. You can find the order by it
+without keeping the invoice id.
 Several payments may carry one reference; it is not a deduplication key.
 
 Pass `return_state` (up to 128 letters, digits, `-` and `_`, and hard to guess) to
@@ -594,6 +595,12 @@ link.success  # bool
 link.invoice_id
 link.external_reference  # signed, when you sent one
 ```
+
+Before you act on a link, compare `link.invoice_id` with the invoice you created for
+this order. `state` against `expected_state` is your own check of the link, and
+`expected_state` makes it for you. `link.unverified_auth_code` and
+`link.unverified_card_token` come from the address as it arrived and are not
+covered by the signature: take a card token from the `card_token.created` webhook.
 
 `verify` takes the full address, its query string (text or bytes), a `urlsplit` or
 `urlparse` result, or the parameters as a mapping (a plain dict, the `parse_qs`

@@ -84,8 +84,8 @@ class GoldenReturnLinkTest(unittest.TestCase):
                     None if expected_reference is None else str(expected_reference),
                 )
                 self.assertEqual(link.state, unsigned.get("state"))
-                self.assertEqual(link.auth_code, unsigned.get("auth_code"))
-                self.assertEqual(link.card_token, unsigned.get("card_token"))
+                self.assertEqual(link.unverified_auth_code, unsigned.get("auth_code"))
+                self.assertEqual(link.unverified_card_token, unsigned.get("card_token"))
 
     def test_every_server_link_verifies_under_signature_when_v2_is_absent(self) -> None:
         for case in GOLDEN_LINKS:
@@ -472,7 +472,10 @@ class RefusalTest(unittest.TestCase):
         changed = re.sub(r"card_token=[^&]*", "card_token=OTHER", changed)
 
         self.assertTrue(valid(changed))
-        self.assertEqual(LINKS.verify(changed, context="redirect").card_token, "OTHER")
+        link = LINKS.verify(changed, context="redirect")
+
+        self.assertEqual(link.unverified_card_token, "OTHER")
+        self.assertEqual(link.unverified_auth_code, "OTHER")
 
     def test_an_empty_hash_token_override_is_refused(self) -> None:
         with self.assertRaises(GetpayinValidationError):

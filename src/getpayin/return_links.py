@@ -82,7 +82,9 @@ class VerifiedReturnLink:
     authenticated there).
 
     ``state`` travels outside both signatures and is yours to compare, which
-    ``expected_state`` does for you. Other fields on the link are not verified:
+    ``expected_state`` does for you. ``unverified_auth_code`` and
+    ``unverified_card_token`` are read from the link as it came and are not
+    covered by either signature. Other fields on the link are not verified:
     act on the webhook for anything beyond the outcome.
     """
 
@@ -95,8 +97,8 @@ class VerifiedReturnLink:
     unverified_message: str | None = None
     external_reference: str | None = None
     state: str | None = None
-    auth_code: str | None = None
-    card_token: str | None = None
+    unverified_auth_code: str | None = None
+    unverified_card_token: str | None = None
 
 
 class ReturnLinks:
@@ -290,8 +292,8 @@ def _to_link(params: Mapping[str, str], version: int) -> VerifiedReturnLink:
         unverified_message=message if version == 1 else None,
         external_reference=params.get("external_reference") if version == 2 else None,
         state=params.get("state"),
-        auth_code=params.get("auth_code"),
-        card_token=params.get("card_token"),
+        unverified_auth_code=params.get("auth_code"),
+        unverified_card_token=params.get("card_token"),
         raw=dict(params),
     )
 
