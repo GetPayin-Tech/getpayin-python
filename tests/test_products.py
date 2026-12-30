@@ -224,6 +224,21 @@ class RetrieveUpdateDeleteTest(unittest.TestCase):
 
                 self.assertEqual(transport.calls, [])
 
+    def test_an_id_of_dots_is_refused_before_sending(self) -> None:
+        for dots in (".", ".."):
+            with self.subTest(id=dots):
+                transport = FakeTransport(ok({}))
+                client = make_client(transport)
+
+                for call in (client.products.delete, client.products.retrieve):
+                    with self.assertRaises(GetpayinValidationError):
+                        call(dots)
+
+                with self.assertRaises(GetpayinValidationError):
+                    client.products.update(dots, price=9900)
+
+                self.assertEqual(transport.calls, [])
+
     def test_update_patches_only_the_fields_given(self) -> None:
         transport = FakeTransport(ok(RAW_PRODUCT))
 

@@ -124,6 +124,21 @@ class CustomersTest(unittest.TestCase):
 
         self.assertEqual(transport.calls, [])
 
+    def test_an_id_of_dots_is_refused_before_sending(self) -> None:
+        for dots in (".", ".."):
+            with self.subTest(id=dots):
+                transport = FakeTransport(ok({}))
+                client = make_client(transport)
+
+                for call in (client.customers.retrieve, client.customers.delete):
+                    with self.assertRaises(GetpayinValidationError):
+                        call(dots)
+
+                with self.assertRaises(GetpayinValidationError):
+                    client.customers.update(dots, phone="1")
+
+                self.assertEqual(transport.calls, [])
+
     def test_404_409_and_422_map_to_their_errors(self) -> None:
         with self.assertRaises(GetpayinNotFoundError):
             make_client(FakeTransport(failure(404, message="Not found."))).customers.retrieve("x")

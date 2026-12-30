@@ -287,10 +287,17 @@ class RecordClient:
 
         A blank id is refused here: an empty path segment would address the
         collection, so a delete with no id would be a request to delete the list.
+        An id that is ``.`` or ``..`` is refused too: it is not an id, and a URL
+        reads it as a path step.
         """
         if not isinstance(record_id, str) or record_id.strip() == "":
             raise GetpayinValidationError(
                 f"The {self._names.route} id is required and must be a non-empty string.", "id"
+            )
+
+        if record_id in (".", ".."):
+            raise GetpayinValidationError(
+                f"The {self._names.route} id must not be \".\" or \"..\".", "id"
             )
 
         return f"{self._collection_path()}/{urllib.parse.quote(record_id, safe='')}"

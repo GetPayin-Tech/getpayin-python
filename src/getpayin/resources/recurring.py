@@ -158,6 +158,12 @@ class Recurring(Resource):
         return MandateActionResult(status=raw.get("status"), raw=raw)
 
     def _mandate_path(self, mandate_id: str) -> str:
+        """The path of one mandate; an id that is ``.`` or ``..`` is refused."""
+        if str(mandate_id) in (".", ".."):
+            raise GetpayinValidationError(
+                'The mandate id must not be "." or "..".', "mandate_id"
+            )
+
         return f"/api/v2/integration/recurring/{urllib.parse.quote(str(mandate_id), safe='')}"
 
     def _sign_mandate(self, mandate_id: str, action: str) -> dict[str, str]:
