@@ -6,9 +6,15 @@ import urllib.parse
 from typing import Any, Optional, Union
 
 from .._field_orders import RECURRING_CREATE
+from ..errors import GetpayinValidationError
 from ..http import execute
-from ..signature import build_signature
-from ..types import CreateRecurringResult, MandateActionResult, MandateStatusResult
+from ..signature import build_signature, build_signature_v2
+from ..types import (
+    CreateRecurringResult,
+    MandateActionResult,
+    MandateStatusResult,
+    PayEarlyResult,
+)
 from ._base import Resource
 
 __all__ = ["Recurring"]
@@ -77,10 +83,7 @@ class Recurring(Resource):
             self._config,
             method="GET",
             path=self._mandate_path(mandate_id),
-            query={
-                "token": self._config.public_token,
-                "signature": self._sign_mandate(mandate_id),
-            },
+            query={"token": self._config.public_token, **self._sign_mandate(mandate_id, "status")},
         )
 
         return MandateStatusResult(
@@ -90,6 +93,44 @@ class Recurring(Resource):
             completed_cycles=data["completed_cycles"],
             total_cycles=data.get("total_cycles"),
             next_charge_at=data.get("next_charge_at"),
+        )
+
+    def pay_early(self, mandate_id: str, intent: str) -> PayEarlyResult:
+        """Open a checkout for an installment plan's early payment.
+
+        ``POST /api/v2/integration/recurring/{mandate}/pay-early``: ``"next"`` pays
+        the next installment now, ``"remaining"`` pays everything still due. Send
+        the payer to ``checkout_url``.
+
+        Only the mandate id is signed; ``intent`` travels beside the signature. The
+        call carries no idempotency key, so the SDK does not retry it. Refused
+        with 403 when installments are not enabled for the account, and with 422
+        when the mandate is not an installment plan or the payment is not
+        available now.
+        """
+        if intent not in ("next", "remaining"):
+            raise GetpayinValidationError('`intent` must be "next" or "remaining".', "intent")
+
+        data = execute(
+            self._config,
+            method="POST",
+            path=f"{self._mandate_path(mandate_id)}/pay-early",
+            body={
+                "token": self._config.public_token,
+                "intent": intent,
+                **self._sign_mandate(mandate_id, "pay-early"),
+            },
+        )
+
+        return PayEarlyResult(
+            checkout_url=data["checkout_url"],
+            mandate_id=data["mandate_id"],
+            invoice_id=data["invoice_id"],
+            intent=data["intent"],
+            amount=data["amount"],
+            currency=data["currency"],
+            cycle=data["cycle"],
+            expires_at=str(data["expires_at"]),
         )
 
     def cancel(self, mandate_id: str) -> MandateActionResult:
@@ -109,10 +150,7 @@ class Recurring(Resource):
             self._config,
             method="POST",
             path=f"{self._mandate_path(mandate_id)}/{action}",
-            body={
-                "token": self._config.public_token,
-                "signature": self._sign_mandate(mandate_id),
-            },
+            body={"token": self._config.public_token, **self._sign_mandate(mandate_id, action)},
         )
 
         raw = data if isinstance(data, dict) else {}
@@ -120,7 +158,32 @@ class Recurring(Resource):
         return MandateActionResult(status=raw.get("status"), raw=raw)
 
     def _mandate_path(self, mandate_id: str) -> str:
+        """The path of one mandate; a blank id, ``.`` and ``..`` are refused."""
+        if not isinstance(mandate_id, str) or mandate_id.strip() == "":
+            raise GetpayinValidationError(
+                "The mandate id is required and must be a non-empty string.", "mandate_id"
+            )
+
+        if mandate_id in (".", ".."):
+            raise GetpayinValidationError(
+                'The mandate id must not be "." or "..".', "mandate_id"
+            )
+
         return f"/api/v2/integration/recurring/{urllib.parse.quote(str(mandate_id), safe='')}"
 
-    def _sign_mandate(self, mandate_id: str) -> str:
-        return build_signature([str(mandate_id)], self._config.hash_token)
+    def _sign_mandate(self, mandate_id: str, action: str) -> dict[str, str]:
+        """Both signatures for a mandate call.
+
+        The only signed value is the mandate id from the URL, which the server
+        reads untrimmed. Version 2 binds it to the route's operation name, so a
+        signature for ``status`` is not valid for ``cancel``.
+        """
+        mandate = str(mandate_id)
+        hash_token = self._config.hash_token
+
+        return {
+            "signature": build_signature([mandate], hash_token),
+            "signature_v2": build_signature_v2(
+                "request", {"mandate": mandate}, hash_token, f"integration.v2.recurring.{action}"
+            ),
+        }

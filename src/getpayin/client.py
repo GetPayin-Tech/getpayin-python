@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Optional
 
 from .config import Transport, resolve_config
-from .resources import Cards, Invoices, Payments, Recurring, Vcc
+from .resources import Cards, Customers, Invoices, Payments, Products, Recurring, Vcc
+from .return_links import ReturnLinks
 from .webhooks import Webhooks
 
 __all__ = ["GetpayinClient"]
@@ -17,12 +18,14 @@ class GetpayinClient:
     Construct once with your integration's ``public_token`` and secret
     ``hash_token``, then use the resource namespaces:
 
-    * ``invoices`` — create checkouts.
-    * ``payments`` — void, refund, settle, reverse authorization, check status.
-    * ``vcc`` — server-to-server raw-card charges.
-    * ``cards`` — tokenize, charge, and revoke stored cards.
-    * ``recurring`` — create and manage recurring mandates.
-    * ``webhooks`` — verify inbound webhook signatures.
+    * ``invoices``: create checkouts.
+    * ``payments``: void, refund, settle, reverse authorization, check status.
+    * ``vcc``: server-to-server raw-card charges.
+    * ``cards``: open a hosted tokenization, charge, and revoke stored cards.
+    * ``recurring``: create and manage recurring mandates.
+    * ``products`` and ``customers``: saved records, with their statistics.
+    * ``webhooks``: verify inbound webhook signatures.
+    * ``return_links``: verify the browser redirect and the mobile app return link.
 
     Example::
 
@@ -71,7 +74,10 @@ class GetpayinClient:
         self.vcc = Vcc(config)
         self.cards = Cards(config)
         self.recurring = Recurring(config)
+        self.products = Products(config)
+        self.customers = Customers(config)
         self.webhooks = Webhooks(config)
+        self.return_links = ReturnLinks(config)
 
     def __repr__(self) -> str:  # never surface the signing secret
         return (

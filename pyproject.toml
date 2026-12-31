@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "getpayin"
-version = "0.2.0"
-description = "Official server-side Python SDK for the GetPayIn / GetPayIn payment integration API (checkouts, payment operations, card tokens, recurring mandates, webhook verification)."
+version = "0.4.0"
+description = "Official server-side Python SDK for the GetPayIn payment integration API (checkouts, payment operations, card tokens, recurring mandates, webhook verification)."
 readme = "README.md"
 requires-python = ">=3.8"
 license = "MIT"
 authors = [{ name = "GetPayIn", email = "tech@getpayin.com" }]
-keywords = ["getpayin", "getpayin", "payments", "payment-gateway", "checkout", "webhooks", "cybersource"]
+keywords = ["getpayin", "payments", "payment-gateway", "checkout", "webhooks", "cybersource"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -26,7 +26,7 @@ dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/GetPayin-Tech/getpayin-python"
-Documentation = "https://pay.getpayin.com/docs/payment_integration/index.html"
+Documentation = "https://pay.getpayin.com/docs/integration"
 Repository = "https://github.com/GetPayin-Tech/getpayin-python"
 Changelog = "https://github.com/GetPayin-Tech/getpayin-python/blob/main/CHANGELOG.md"
 Issues = "https://github.com/GetPayin-Tech/getpayin-python/issues"

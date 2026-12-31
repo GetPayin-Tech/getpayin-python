@@ -36,15 +36,16 @@ trusted publisher automatically.
 4. Tag and push — the tag drives the release:
 
    ```bash
-   git tag v0.2.0
-   git push origin v0.2.0
+   git tag v0.4.0
+   git push origin v0.4.0
    ```
 
    The `release.yml` workflow verifies the tag matches the package version,
    builds the sdist + wheel, runs `twine check`, and publishes to PyPI.
 
-> The current version is `0.2.0`; the latest existing tag is `v0.1.0`, so the
-> next release tag is `v0.2.0`.
+> The current version is `0.4.0`; the latest existing tag is `v0.2.0`. Version
+> `0.3.0` was never tagged, so the next release tag is `v0.4.0`, and it carries the
+> 0.3.0 changes too (see `CHANGELOG.md`).
 
 ## Testing against TestPyPI (optional)
 

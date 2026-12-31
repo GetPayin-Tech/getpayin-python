@@ -39,6 +39,29 @@
             "expected": "HpF+SI9LirGLrMLvVeFVbgxg4P+reftqQoBd3PEGc9M="
         },
         {
+            "name": "invoices.create with tokenize (unsigned passthrough)",
+            "endpoint": "INVOICE_CREATE",
+            "input": {
+                "firstName": "Jane",
+                "lastName": "Roe",
+                "email": "jane@example.com",
+                "orderTitle": "Basic",
+                "orderAmount": "100.00",
+                "currency": "EGP",
+                "tokenize": true
+            },
+            "values": [
+                "Jane",
+                "Roe",
+                "jane@example.com",
+                "Basic",
+                "100.00",
+                "EGP"
+            ],
+            "hashToken": "test_hash_token_abc123",
+            "expected": "TSN92zc8DASlsgxV8jRgAIkDjeePVScATZ9y5ylfWUk="
+        },
+        {
             "name": "invoices.create minimal (optionals skipped)",
             "endpoint": "INVOICE_CREATE",
             "input": {
@@ -199,44 +222,6 @@
             ],
             "hashToken": "test_hash_token_abc123",
             "expected": "x5FKiRcBRTKvrZ+0TQqcI60Z1pihYXvQi3RuFVfXkq0="
-        },
-        {
-            "name": "cards.tokenize CA (state block)",
-            "endpoint": "CARD_TOKENIZE",
-            "input": {
-                "firstName": "Marie",
-                "lastName": "Tremblay",
-                "email": "marie@example.com",
-                "customerReference": "cust-9",
-                "externalReference": "ext-9",
-                "cardNumber": "4111111111111111",
-                "cardExpiryMonth": "06",
-                "cardExpiryYear": "2032",
-                "cardCvv": "999",
-                "country": "CA",
-                "address": "10 King St",
-                "city": "Toronto",
-                "canadaState": "ON",
-                "postalCode": "M5H 2N2"
-            },
-            "values": [
-                "Marie",
-                "Tremblay",
-                "marie@example.com",
-                "cust-9",
-                "ext-9",
-                "4111111111111111",
-                "06",
-                "2032",
-                "999",
-                "CA",
-                "10 King St",
-                "Toronto",
-                "ON",
-                "M5H 2N2"
-            ],
-            "hashToken": "test_hash_token_abc123",
-            "expected": "ALUp1bLepa4ASRxdXvkSt6oATQ9bKsMD3sOTw9uNEpI="
         },
         {
             "name": "cards.charge US",
@@ -414,6 +399,66 @@
             ],
             "hashToken": "test_hash_token_abc123",
             "expected": "rk5BFKdp6JRLCX70/iPThwaybLuHV9t/AXaBRPA/J2E="
+        },
+        {
+            "name": "webhook card_token.created (card vaulted)",
+            "endpoint": "WEBHOOK",
+            "input": {
+                "event": "card_token.created",
+                "event_triggered_at": "2026-11-18T09:15:00+02:00",
+                "timezone": "EET",
+                "success": 1,
+                "invoice_id": 7781,
+                "invoice_status": "REVERSED",
+                "message": "Card stored for future payments.",
+                "tokenization_id": "TKZ-4f21",
+                "external_reference": "cust-42",
+                "card_token": "CRD-9a07",
+                "card_brand": "VISA",
+                "card_last4": "4242",
+                "card_exp_month": "12",
+                "card_exp_year": "2029"
+            },
+            "values": [
+                "1",
+                "7781",
+                "REVERSED",
+                "Card stored for future payments.",
+                "TKZ-4f21",
+                "cust-42",
+                "CRD-9a07",
+                "VISA",
+                "4242",
+                "12",
+                "2029"
+            ],
+            "hashToken": "test_hash_token_abc123",
+            "expected": "07XJec3X2wXLRX0S5ybJzaXv4oLCjEyY/WqomIAqi6o="
+        },
+        {
+            "name": "webhook card_token.failed (no card vaulted)",
+            "endpoint": "WEBHOOK",
+            "input": {
+                "event": "card_token.failed",
+                "event_triggered_at": "2026-11-18T09:16:00+02:00",
+                "timezone": "EET",
+                "success": 0,
+                "invoice_id": 7782,
+                "invoice_status": "UNPAID",
+                "message": "The card could not be stored for future payments.",
+                "tokenization_id": "TKZ-4f22",
+                "external_reference": "cust-43"
+            },
+            "values": [
+                "0",
+                "7782",
+                "UNPAID",
+                "The card could not be stored for future payments.",
+                "TKZ-4f22",
+                "cust-43"
+            ],
+            "hashToken": "test_hash_token_abc123",
+            "expected": "Fm/7wiUagH2Q82ld+dI63zSM8rkGQkQ0GXf4RAdTb/w="
         }
     ]
 }
