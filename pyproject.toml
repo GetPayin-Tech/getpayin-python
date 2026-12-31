@@ -26,7 +26,7 @@ dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/GetPayin-Tech/getpayin-python"
-Documentation = "https://pay.getpayin.com/docs/payment_integration/index.html"
+Documentation = "https://pay.getpayin.com/docs/integration"
 Repository = "https://github.com/GetPayin-Tech/getpayin-python"
 Changelog = "https://github.com/GetPayin-Tech/getpayin-python/blob/main/CHANGELOG.md"
 Issues = "https://github.com/GetPayin-Tech/getpayin-python/issues"
