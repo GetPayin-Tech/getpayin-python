@@ -383,10 +383,10 @@ class RefusalTest(unittest.TestCase):
                 )
 
     def test_a_wrong_signature_v2_never_falls_back_to_version_one(self) -> None:
-        forged = re.sub(r"signature_v2=[^&]*", "signature_v2=AAAA", self.PAID["url"])
+        changed = re.sub(r"signature_v2=[^&]*", "signature_v2=AAAA", self.PAID["url"])
         emptied = re.sub(r"signature_v2=[^&]*", "signature_v2=", self.PAID["url"])
 
-        self.assertFalse(valid(forged, require_signature_v2=False))
+        self.assertFalse(valid(changed, require_signature_v2=False))
         self.assertFalse(valid(emptied, require_signature_v2=False))
 
     def test_a_link_that_lost_signature_v2_is_refused_by_default(self) -> None:
@@ -498,15 +498,15 @@ class ExpectedStateTest(unittest.TestCase):
         self.assertFalse(valid(stateless, expected_state="Zz09"))
 
     def test_a_state_that_differs_is_refused_even_when_both_signatures_verify(self) -> None:
-        forged = self.PAID["url"].replace("state=Zz09", "state=guessed")
+        changed = self.PAID["url"].replace("state=Zz09", "state=guessed")
 
-        self.assertTrue(valid(forged))
-        self.assertFalse(valid(forged, expected_state="Zz09"))
+        self.assertTrue(valid(changed))
+        self.assertFalse(valid(changed, expected_state="Zz09"))
 
     def test_a_state_with_a_trailing_newline_is_not_the_expected_state(self) -> None:
-        forged = self.PAID["url"].replace("state=Zz09", "state=Zz09%0A")
+        changed = self.PAID["url"].replace("state=Zz09", "state=Zz09%0A")
 
-        self.assertFalse(valid(forged, expected_state="Zz09"))
+        self.assertFalse(valid(changed, expected_state="Zz09"))
 
     def test_a_present_but_empty_expected_state_is_refused(self) -> None:
         self.assertFalse(valid(self.PAID["url"], expected_state=None))

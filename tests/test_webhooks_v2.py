@@ -184,7 +184,7 @@ class VersionTwoTest(unittest.TestCase):
 
     def test_a_return_link_signature_is_refused_on_a_webhook(self) -> None:
         link_signature = build_signature(["0", "4513", "UNPAID", "Declined"], HASH_TOKEN)
-        replay = {
+        again = {
             "event": "invoice.paid",
             "success": 0,
             "invoice_id": 4513,
@@ -194,7 +194,7 @@ class VersionTwoTest(unittest.TestCase):
             "signature_v2": "bm90LXRoZS1yaWdodC1zaWduYXR1cmU=",
         }
 
-        self.assertFalse(WEBHOOKS.is_valid(replay))
+        self.assertFalse(WEBHOOKS.is_valid(again))
 
 
 class FieldNameTest(unittest.TestCase):
