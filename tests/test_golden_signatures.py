@@ -107,8 +107,8 @@ class GoldenSignatureTest(unittest.TestCase):
                 self.assertTrue(webhooks.is_valid(payload, require_signature_v2=False))
                 self.assertEqual(event.raw["signature"], case["expected"])
 
-                tampered = dict(payload, signature="AAAA")
-                self.assertFalse(webhooks.is_valid(tampered, require_signature_v2=False))
+                changed = dict(payload, signature="AAAA")
+                self.assertFalse(webhooks.is_valid(changed, require_signature_v2=False))
 
 
 if __name__ == "__main__":

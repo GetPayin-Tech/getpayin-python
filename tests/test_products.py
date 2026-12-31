@@ -235,6 +235,9 @@ class RetrieveUpdateDeleteTest(unittest.TestCase):
                         call(dots)
 
                 with self.assertRaises(GetpayinValidationError):
+                    client.products.retrieve_stats(dots)
+
+                with self.assertRaises(GetpayinValidationError):
                     client.products.update(dots, price=9900)
 
                 self.assertEqual(transport.calls, [])

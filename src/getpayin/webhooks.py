@@ -3,8 +3,8 @@
 Every delivery carries two signatures. ``signature_v2`` signs each field by name
 together with the event name, under the ``webhook`` context, so the event name is
 authenticated. ``signature`` (version 1) does not cover the event name; it is
-checked only when ``signature_v2`` is absent, and then only against the exact
-shape the server sends.
+checked only when ``signature_v2`` is absent and ``require_signature_v2=False``
+is passed, and then only against the exact shape the server sends.
 """
 
 from __future__ import annotations
@@ -124,9 +124,8 @@ class Webhooks:
         webhook for a different integration); an empty value is refused with
         :class:`GetpayinValidationError` rather than verified against an empty key.
 
-        Note: GetPayIn webhook signatures carry no timestamp, so this does not
-        protect against replay; pair it with your own idempotency on
-        ``invoice_id``.
+        Note: GetPayIn webhook signatures carry no time, so keep your own record
+        of the deliveries you handled.
         """
         parsed = self._parse(payload)
         secret = self._secret(hash_token)

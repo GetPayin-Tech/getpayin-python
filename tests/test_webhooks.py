@@ -119,10 +119,10 @@ class WebhooksTest(unittest.TestCase):
         payload = _signed(
             {"event": "invoice.paid", "success": 1, "invoice_id": 1, "invoice_status": "PAID", "message": "ok"}
         )
-        tampered = dict(payload, invoice_status="UNPAID")
-        self.assertFalse(self.client.webhooks.is_valid(tampered))
+        changed = dict(payload, invoice_status="UNPAID")
+        self.assertFalse(self.client.webhooks.is_valid(changed))
         with self.assertRaises(GetpayinSignatureError):
-            self.client.webhooks.verify(tampered)
+            self.client.webhooks.verify(changed)
 
     def test_missing_signature_raises(self) -> None:
         with self.assertRaises(GetpayinSignatureError):

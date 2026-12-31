@@ -287,8 +287,7 @@ class RecordClient:
 
         A blank id is refused here: an empty path segment would address the
         collection, so a delete with no id would be a request to delete the list.
-        An id that is ``.`` or ``..`` is refused too: it is not an id, and a URL
-        reads it as a path step.
+        An id that is ``.`` or ``..`` is refused too.
         """
         if not isinstance(record_id, str) or record_id.strip() == "":
             raise GetpayinValidationError(

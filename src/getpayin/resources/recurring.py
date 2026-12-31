@@ -158,8 +158,13 @@ class Recurring(Resource):
         return MandateActionResult(status=raw.get("status"), raw=raw)
 
     def _mandate_path(self, mandate_id: str) -> str:
-        """The path of one mandate; an id that is ``.`` or ``..`` is refused."""
-        if str(mandate_id) in (".", ".."):
+        """The path of one mandate; a blank id, ``.`` and ``..`` are refused."""
+        if not isinstance(mandate_id, str) or mandate_id.strip() == "":
+            raise GetpayinValidationError(
+                "The mandate id is required and must be a non-empty string.", "mandate_id"
+            )
+
+        if mandate_id in (".", ".."):
             raise GetpayinValidationError(
                 'The mandate id must not be "." or "..".', "mandate_id"
             )

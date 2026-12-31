@@ -135,6 +135,9 @@ class CustomersTest(unittest.TestCase):
                         call(dots)
 
                 with self.assertRaises(GetpayinValidationError):
+                    client.customers.retrieve_stats(dots)
+
+                with self.assertRaises(GetpayinValidationError):
                     client.customers.update(dots, phone="1")
 
                 self.assertEqual(transport.calls, [])

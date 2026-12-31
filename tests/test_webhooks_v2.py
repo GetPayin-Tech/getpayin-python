@@ -74,10 +74,10 @@ class VersionTwoTest(unittest.TestCase):
         self.assertEqual(event.external_reference, "sub_1")
 
     def test_a_changed_event_name_is_refused(self) -> None:
-        forged = dict(golden_webhook("invoice.not_paid"), event="invoice.paid")
+        changed = dict(golden_webhook("invoice.not_paid"), event="invoice.paid")
 
         with self.assertRaises(GetpayinSignatureError):
-            WEBHOOKS.verify(forged)
+            WEBHOOKS.verify(changed)
 
     def test_a_wrong_signature_v2_is_never_retried_against_version_one(self) -> None:
         payload = golden_webhook("invoice.paid, message null")
@@ -100,6 +100,12 @@ class VersionTwoTest(unittest.TestCase):
         self.assertTrue(WEBHOOKS.is_valid(without_v2(payload), require_signature_v2=False))
         self.assertTrue(WEBHOOKS.is_valid(payload))
         self.assertTrue(WEBHOOKS.is_valid(payload, require_signature_v2=True))
+
+    def test_a_delivery_without_signature_v2_is_refused_with_no_options(self) -> None:
+        payload = without_v2(golden_webhook("invoice.paid, message null"))
+
+        with self.assertRaises(GetpayinSignatureError):
+            WEBHOOKS.verify(payload)
 
     def test_the_unsigned_fields_may_change(self) -> None:
         payload = golden_webhook("invoice.paid with an external_reference")
@@ -407,6 +413,7 @@ class UnreadableBodyTest(unittest.TestCase):
             "a JSON string": '"text"',
             "a JSON number": "7",
             "JSON null": "null",
+            "None": None,
             "bytes that are not UTF-8": b"\xff\xfe{}",
             "JSON nested too deeply": "[" * 100000,
             "an object nested too deeply": '{"a":' * 100000,

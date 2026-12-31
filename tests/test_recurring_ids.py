@@ -1,4 +1,4 @@
-"""recurring calls refuse a mandate id that is only dots, before anything is sent."""
+"""recurring calls refuse a mandate id that is `.` or `..`, before anything is sent."""
 
 from __future__ import annotations
 
@@ -33,6 +33,24 @@ class MandateIdTest(unittest.TestCase):
                 for call in calls:
                     with self.assertRaises(GetpayinValidationError):
                         call(dots)
+
+                self.assertEqual(transport.calls, [])
+
+    def test_a_blank_id_is_refused_before_sending(self) -> None:
+        for blank in ("", "   "):
+            with self.subTest(id=blank):
+                transport = FakeTransport(ok({}))
+                recurring = make_client(transport).recurring
+
+                calls = (
+                    recurring.status,
+                    recurring.cancel,
+                    functools.partial(_pay_early, recurring),
+                )
+
+                for call in calls:
+                    with self.assertRaises(GetpayinValidationError):
+                        call(blank)
 
                 self.assertEqual(transport.calls, [])
 

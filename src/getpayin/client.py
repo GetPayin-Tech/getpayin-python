@@ -18,13 +18,13 @@ class GetpayinClient:
     Construct once with your integration's ``public_token`` and secret
     ``hash_token``, then use the resource namespaces:
 
-    * ``invoices`` — create checkouts.
-    * ``payments`` — void, refund, settle, reverse authorization, check status.
-    * ``vcc`` — server-to-server raw-card charges.
+    * ``invoices``: create checkouts.
+    * ``payments``: void, refund, settle, reverse authorization, check status.
+    * ``vcc``: server-to-server raw-card charges.
     * ``cards``: open a hosted tokenization, charge, and revoke stored cards.
-    * ``recurring`` — create and manage recurring mandates.
+    * ``recurring``: create and manage recurring mandates.
     * ``products`` and ``customers``: saved records, with their statistics.
-    * ``webhooks`` — verify inbound webhook signatures.
+    * ``webhooks``: verify inbound webhook signatures.
     * ``return_links``: verify the browser redirect and the mobile app return link.
 
     Example::

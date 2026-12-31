@@ -544,9 +544,8 @@ def webhook():
     return "", 200
 ```
 
-`verify` and `is_valid` require `signature_v2` by default, so every delivery you
-accept has its event name authenticated. Pass `require_signature_v2=False` only if
-your integration does not send `signature_v2`.
+`verify` and `is_valid` require `signature_v2` by default. Pass
+`require_signature_v2=False` only if your integration does not send `signature_v2`.
 
 What you can rely on in the result:
 
@@ -562,10 +561,9 @@ What you can rely on in the result:
   the amount against your own refund records; `payments.check_status` returns no
   refund total.
 
-> GetPayIn webhook signatures carry no timestamp, so verification does not protect
-> against replay. Pair it with your own idempotency keyed on `invoice_id` and
-> `event`. Two partial refunds of one invoice arrive as two `invoice.refunded`
-> deliveries, so do not drop the second one as a repeat.
+> GetPayIn webhook signatures carry no time. Keep your own record of the deliveries
+> you handled. `invoice.refunded` arrives once for each partial refund: match it
+> against your own refund records instead of dropping it as a repeat.
 
 ## Return links
 
